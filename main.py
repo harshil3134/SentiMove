@@ -6,10 +6,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 
 import config  # noqa: E402
-from sentimove import test_pull  # noqa: E402
+from sentimove import download, test_pull  # noqa: E402
 
 STAGE_FUNCTIONS = {
     "test_pull": test_pull.run,
+    "download": download.run,
 }
 
 

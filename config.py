@@ -8,7 +8,7 @@ CACHE_DIR = DATA_DIR / "alpaca"          # downloaded news and bars, one parquet
 OUTPUT_DIR = ROOT / "outputs"
 
 # Which stages main.py runs, in order. Stages are added here as they are built.
-STAGES = ["test_pull"]
+STAGES = ["download"]              # available: test_pull, download
 
 # ---------------------------------------------------------------- Alpaca
 ALPACA_DATA_URL = "https://data.alpaca.markets"
@@ -28,6 +28,13 @@ STUDY_END = "2025-12-31"
 HOLDOUT_START = "2024-01-01"             # never looked at until the design is frozen
 N_TICKERS = 100
 MARKET_SYMBOL = "SPY"
+UNIVERSE_RANKING = DATA_DIR / "external" / "fnspid_universe.csv"   # tickers ranked by average daily dollar volume
+# Heavily traded names missing from that ranking; they are taken first.
+INCLUDE_TICKERS = ["AMZN", "META", "NFLX", "BAC", "UNH", "HD"]
+# RSP is an ETF; AI changed company; PXD and HES were acquired before the study ends.
+EXCLUDE_TICKERS = ["RSP", "AI", "PXD", "HES"]
+NEWS_DIR = DATA_DIR / "news"             # one parquet per ticker
+BARS_DIR = DATA_DIR / "bars"             # one parquet per ticker
 EVENT_MERGE_MINUTES = 30                 # articles on one stock this close together are one event
 ROUNDUP_MAX_SYMBOLS = 5                  # articles tagging more stocks than this are dropped
 MAIN_WINDOW_MINUTES = 60
