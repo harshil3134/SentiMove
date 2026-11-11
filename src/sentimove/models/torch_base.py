@@ -76,6 +76,8 @@ class TorchModel:
                 order = torch.randperm(cut)
                 for i in range(0, cut, batch):
                     idx = order[i:i + batch]
+                    if len(idx) < 2:                      # batch normalisation cannot work on a single row
+                        continue
                     optimiser.zero_grad()
                     loss_fn(net(flat[idx], None if seq is None else seq[idx]), target[idx]).backward()
                     optimiser.step()

@@ -134,3 +134,27 @@ def test_report_tables():
     assert table.loc["news", "share_given_back"] == 0.25              # median of 0.6, 0.25, 0.25
     text = markdown(pd.DataFrame({"events": [12345.0]}, index=pd.Index([2021], name="year")))
     assert "| 2021 | 12,345 |" in text
+
+
+def test_mlp_structure_follows_its_settings():
+    import torch
+    from sentimove.models.mlp import GRID, Block, Net
+    plain = Net(10, [64, 32], norm=False, residual=False, dropout=0.2)
+    deep = Net(10, [128, 128, 128], norm=True, residual=True, dropout=0.3)
+    assert [b.skip for b in deep.blocks] == [False, True, True]            # the first layer changes width, so no skip
+    assert sum(isinstance(m, torch.nn.BatchNorm1d) for m in deep.modules()) == 3
+    assert not any(isinstance(m, torch.nn.BatchNorm1d) for m in plain.modules())
+    count = lambda net: sum(p.numel() for p in net.parameters())
+    assert count(plain) == (10 * 64 + 64) + (64 * 32 + 32) + (32 + 1) and count(deep) > 10 * count(plain)
+    x = torch.randn(7, 10)
+    assert plain.eval()(x).shape == (7,) and deep.eval()(x).shape == (7,)
+    assert GRID[0]["layers"] == [64, 32] and not GRID[0]["norm"]             # the original stays in the running
+
+
+@pytest.mark.parametrize("setting", range(1, 4))
+def test_every_mlp_setting_trains(setting):
+    module = load("mlp")
+    rows = make_rows(900)
+    model = module.make("direction", module.GRID[setting], 0).fit(rows[["signal", "noise"]].iloc[:700], rows["direction"].iloc[:700])
+    out = predict(model, "direction", rows[["signal", "noise"]].iloc[700:])
+    assert ((out > 0.5) == (rows["direction"].iloc[700:] == 1)).mean() > 0.75
