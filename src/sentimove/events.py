@@ -59,7 +59,12 @@ def merge_articles(articles: pd.DataFrame, merge_minutes: int) -> pd.DataFrame:
 def pick_controls(events: pd.DataFrame, article_starts: pd.Series, calendar: pd.DataFrame,
                   rng: np.random.Generator, quiet_minutes: int = 60, tries: int = 20) -> pd.DataFrame:
     """One control per event: same time of day, another trading day of the same year, with no article
-    (round-ups included) starting its clock within `quiet_minutes` either side."""
+    (round-ups included) starting its clock within `quiet_minutes` either side.
+
+    The control also gets a pretend publication time (`event_time`): as long before its clock start
+    as the real article was, but never earlier than the previous close. Features are split at that
+    time for news and control rows alike, so the two stay comparable.
+    """
     opens, closes = to_ns(calendar["open"]), to_ns(calendar["close"])
     years = pd.DatetimeIndex(calendar["open"]).tz_convert(ET).year.to_numpy()
     starts = np.sort(to_ns(article_starts))
@@ -67,8 +72,9 @@ def pick_controls(events: pd.DataFrame, article_starts: pd.Series, calendar: pd.
     event_starts = to_ns(events["clock_start"])
     day_of = np.searchsorted(opens, event_starts, side="right") - 1
     offsets = event_starts - opens[day_of]
+    delays = event_starts - to_ns(events["event_time"])
     taken, rows = set(), []
-    for session, year, offset in zip(events["session"], years[day_of], offsets):
+    for session, year, offset, delay in zip(events["session"], years[day_of], offsets, delays):
         pool = np.flatnonzero(years == year)
         for day in rng.choice(pool, size=min(tries, len(pool)), replace=False):
             start = int(opens[day] + offset)
@@ -77,11 +83,12 @@ def pick_controls(events: pd.DataFrame, article_starts: pd.Series, calendar: pd.
             lo, hi = np.searchsorted(starts, [start - quiet, start + quiet + 1])
             if lo == hi:
                 taken.add(start)
-                rows.append({"clock_start": pd.Timestamp(start, tz="UTC"), "session": session})
+                published = max(start - int(delay), int(closes[day - 1])) if day > 0 else start - int(delay)
+                rows.append({"event_time": pd.Timestamp(published, tz="UTC"), "clock_start": pd.Timestamp(start, tz="UTC"), "session": session})
                 break
-    controls = pd.DataFrame(rows, columns=["clock_start", "session"])
-    controls["event_time"] = pd.NaT
-    controls["event_time"] = controls["event_time"].dt.tz_localize("UTC") if len(controls) else controls["event_time"]
+    controls = pd.DataFrame(rows, columns=["event_time", "clock_start", "session"])
+    for col in ("event_time", "clock_start"):
+        controls[col] = pd.to_datetime(controls[col], utc=True)
     controls["article_ids"] = [[] for _ in range(len(controls))]
     controls["n_followups"] = 0
     controls["n_articles"] = 0

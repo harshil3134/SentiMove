@@ -45,6 +45,7 @@ which price feed) before anything large is downloaded.
 - [x] Events and targets: clock-start rules, round-up filter, merging, control rows
 - [x] Features (context vs news content) and naive baselines, walk-forward 2020–2023
 - [x] FinBERT scores for headlines and summaries
+- [x] Features split at publication time: before the news / news content / reaction so far
 - [ ] Linear, tree and neural models
 - [ ] Report
 

@@ -123,9 +123,19 @@ def test_targets_never_use_after_hours_bars():
 
 def test_controls_avoid_news_and_keep_time_of_day():
     cal = calendar()
-    events = pd.DataFrame({"clock_start": [et("2023-03-02 10:05")], "session": ["regular"]})
+    events = pd.DataFrame({"event_time": [et("2023-03-02 10:02")], "clock_start": [et("2023-03-02 10:05")], "session": ["regular"]})
     article_starts = pd.Series([et("2023-03-02 10:05"), et("2023-03-03 10:30"), et("2023-03-06 09:40")])
     controls = pick_controls(events, article_starts, cal, np.random.default_rng(0))
     assert len(controls) == 1
     assert controls["clock_start"].iloc[0] == et("2023-03-07 10:05")      # the only quiet day left
+    assert controls["event_time"].iloc[0] == et("2023-03-07 10:02")       # same wait as the real article
     assert controls["n_articles"].iloc[0] == 0
+
+
+def test_control_publication_never_before_the_previous_close():
+    cal = calendar()
+    # Friday-evening news judged at Monday's open waited 65 hours; a midweek control must not reach back that far.
+    events = pd.DataFrame({"event_time": [et("2023-03-03 16:30")], "clock_start": [et("2023-03-06 09:30")], "session": ["after"]})
+    controls = pick_controls(events, pd.Series([et("2023-03-06 09:30"), et("2023-03-02 09:30"), et("2023-03-03 09:30")]), cal, np.random.default_rng(0))
+    assert controls["clock_start"].iloc[0] == et("2023-03-07 09:30")
+    assert controls["event_time"].iloc[0] == et("2023-03-06 16:00")

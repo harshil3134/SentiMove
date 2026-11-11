@@ -1,10 +1,16 @@
 """What is known at the moment the clock starts. Nothing here may use a price or an article from
 the clock start onward.
 
-Two groups of columns:
-  CONTEXT  timing, attention and price before the news: "news arrived, and here is the situation"
-  CONTENT  what the news says: sentiment, headline type, how many stocks it tags, who wrote it
-Comparing a model on CONTEXT with one on CONTEXT + CONTENT answers "does what the news says help?".
+An article is published at time P and the clock starts at S (the next 5-minute bar, or the next
+open). Prices between P and S already contain the market's first reaction, so the columns are split
+at P into three groups:
+  CONTEXT   the situation the news landed in: timing, earlier articles, price up to P
+  CONTENT   what the news says: sentiment, headline type, how many stocks it tags, who wrote it
+  REACTION  how far price and volume have moved between P and S
+CONTEXT -> + CONTENT answers "does what the news says help, given the situation?".
++ REACTION answers "once the first reaction is visible, does the content still add anything?".
+A bar counts as known at a moment only if it has fully closed by then (bar start + 5 min <= moment).
+Control rows carry a pretend P (see events.pick_controls).
 """
 
 from __future__ import annotations
@@ -25,13 +31,14 @@ DAY_NS = 24 * 60 * MIN
 STALE_NS = 5 * DAY_NS                      # a "last price" older than this is treated as missing
 
 CONTEXT = [
-    "is_pre", "is_after", "minutes_since_open", "weekday", "half_day",
+    "is_pre", "is_after", "minutes_since_open", "weekday", "half_day", "delay_hours",
     "news_1h", "news_24h", "news_7d",
     "pre_ret_5", "pre_ret_30", "pre_ret_60", "since_open", "since_prev_close", "vol_20d", "rel_volume",
     "mkt_pre_ret_30", "mkt_since_prev_close",
 ]
+REACTION = ["react_ret", "react_mkt", "react_volume"]
 CONTENT = [
-    "n_articles", "delay_hours", "n_symbols", "has_summary", "is_newsdesk",
+    "n_articles", "n_symbols", "has_summary", "is_newsdesk",
     "vader", "vader_min", "vader_max", "lm_tone", "lm_pos", "lm_neg", "lm_uncertain", "n_words",
     "fb_tone", "fb_tone_min", "fb_tone_max", "fb_neutral",          # FinBERT on the headline
     "fb_sum_tone", "sum_vader", "sum_lm_tone",                      # the summary; 0 when there is none (see has_summary)
@@ -64,37 +71,58 @@ def daily_table(regular: pd.DataFrame, calendar: pd.DataFrame) -> pd.DataFrame:
     return daily.reset_index(drop=True)
 
 
-def price_context(start: np.ndarray, bars: pd.DataFrame, regular: pd.DataFrame, calendar: pd.DataFrame, prefix: str = "") -> pd.DataFrame:
-    """`bars` = every bar including pre-market and after-hours; `regular` = trading hours only."""
+def price_context(start: np.ndarray, known: np.ndarray, bars: pd.DataFrame, regular: pd.DataFrame,
+                  calendar: pd.DataFrame, prefix: str = "") -> pd.DataFrame:
+    """Price features split at publication. `known` = publication time P, `start` = clock start S.
+
+    `bars` = every bar including pre-market and after-hours; `regular` = trading hours only.
+    Everything except the react_* columns uses only bars closed by P and sessions closed by P.
+    """
     t, c, v = to_ns(bars["t"]), bars["c"].to_numpy(float), bars["v"].to_numpy(float)
-    opens = to_ns(calendar["open"])
-    day = np.clip(np.searchsorted(opens, start, side="right") - 1, 0, None)
+    opens, closes = to_ns(calendar["open"]), to_ns(calendar["close"])
     daily = daily_table(regular, calendar)
-    now = _price_at(t, c, start)
+    last_day = len(opens) - 1
+    closed = np.searchsorted(closes, known, side="right") - 1          # last session that had closed by P
+    has_closed = closed >= 0
+    closed_c = np.clip(closed, 0, last_day)
+    nxt = np.clip(closed + 1, 0, last_day)                             # daily stats here use days up to `closed`
+    now = _price_at(t, c, known)
     out = pd.DataFrame(index=range(len(start)))
     for minutes in (5, 30, 60):
-        out[f"{prefix}pre_ret_{minutes}"] = (now / _price_at(t, c, start - minutes * MIN) - 1) * 100
-    at_open = start == opens[day]
-    today_open = daily["open"].to_numpy()[day]
-    out[f"{prefix}since_open"] = np.where(at_open, 0.0, (now / today_open - 1) * 100)   # today's open is unknown at the open
-    out[f"{prefix}since_prev_close"] = (now / daily["prev_close"].to_numpy()[day] - 1) * 100
-    out[f"{prefix}vol_20d"] = daily["vol_20d"].to_numpy()[day]
+        out[f"{prefix}pre_ret_{minutes}"] = (now / _price_at(t, c, known - minutes * MIN) - 1) * 100
+    # Move since today's open: only if P falls inside a session whose first bar has closed.
+    sess = np.clip(np.searchsorted(opens, known, side="right") - 1, 0, last_day)
+    inside = (known - BAR_NS >= opens[sess]) & (known < closes[sess])
+    out[f"{prefix}since_open"] = np.where(inside, (now / daily["open"].to_numpy()[sess] - 1) * 100, 0.0)
+    out[f"{prefix}since_prev_close"] = np.where(has_closed, (now / daily["close"].to_numpy()[closed_c] - 1) * 100, np.nan)
+    out[f"{prefix}vol_20d"] = daily["vol_20d"].to_numpy()[nxt]
+    usual = daily["avg_volume"].to_numpy()[nxt]
     cum = np.concatenate([[0.0], np.cumsum(v)])
-    lo = np.searchsorted(t, start - 30 * MIN, side="left")
-    hi = _last_closed(t, start) + 1
-    recent = cum[np.maximum(hi, lo)] - cum[lo]
-    out[f"{prefix}rel_volume"] = recent / (daily["avg_volume"].to_numpy()[day] / 13)   # 13 half-hours in a trading day
+    lo = np.searchsorted(t, known - 30 * MIN, side="left")
+    hi = _last_closed(t, known) + 1
+    out[f"{prefix}rel_volume"] = (cum[np.maximum(hi, lo)] - cum[lo]) / (usual / 13)      # 13 half-hours in a trading day
+    # Reaction so far: from the last price before P to the last price before S.
+    out[f"{prefix}react_ret"] = (_price_at(t, c, start) / now - 1) * 100
+    hi_start = np.maximum(_last_closed(t, start) + 1, hi)
+    n_bars = hi_start - hi
+    per_bar = (cum[hi_start] - cum[hi]) / np.maximum(n_bars, 1)
+    out[f"{prefix}react_volume"] = np.where(n_bars > 0, per_bar / (usual / 78), 0.0)     # 78 five-minute bars in a day
     return out
 
 
-def attention(start: np.ndarray, article_times: np.ndarray) -> pd.DataFrame:
-    """How many articles (round-ups included) named this stock before the clock started."""
+def attention(known: np.ndarray, article_times: np.ndarray) -> pd.DataFrame:
+    """How many articles (round-ups included) named this stock before this one was published."""
     times = np.sort(article_times)
-    upto = np.searchsorted(times, start, side="left")
-    out = pd.DataFrame(index=range(len(start)))
+    upto = np.searchsorted(times, known, side="left")
+    out = pd.DataFrame(index=range(len(known)))
     for name, span in (("news_1h", 60 * MIN), ("news_24h", DAY_NS), ("news_7d", 7 * DAY_NS)):
-        out[name] = upto - np.searchsorted(times, start - span, side="left")
+        out[name] = upto - np.searchsorted(times, known - span, side="left")
     return out
+
+
+def published_at(rows: pd.DataFrame) -> np.ndarray:
+    """Publication time P of each row; the clock start where a row has none."""
+    return to_ns(rows["event_time"].fillna(rows["clock_start"]))
 
 
 def timing(rows: pd.DataFrame, calendar: pd.DataFrame) -> pd.DataFrame:
@@ -107,6 +135,7 @@ def timing(rows: pd.DataFrame, calendar: pd.DataFrame) -> pd.DataFrame:
     out["minutes_since_open"] = (start - opens[day]) / MIN
     out["weekday"] = pd.DatetimeIndex(rows["clock_start"]).tz_convert(ET).day_of_week
     out["half_day"] = calendar["half_day"].to_numpy()[day].astype(float)
+    out["delay_hours"] = (start - published_at(rows)) / (60 * MIN)      # how long the news waited for the clock
     return out
 
 
@@ -119,7 +148,6 @@ def content(rows: pd.DataFrame, news: pd.DataFrame, lm_words: dict, finbert: pd.
     columns = [c for c in CONTENT if c != "n_articles"]            # n_articles is already on the event row
     out = pd.DataFrame(0.0, index=range(len(rows)), columns=columns)
     pairs = rows["article_ids"].reset_index(drop=True).explode().dropna()
-    out["delay_hours"] = (to_ns(rows["clock_start"]) - to_ns(rows["event_time"].fillna(rows["clock_start"]))) / (60 * MIN)
     if pairs.empty:
         return out
     pairs = pd.DataFrame({"row": pairs.index, "id": pairs.astype("int64").to_numpy()})
@@ -152,12 +180,13 @@ def content(rows: pd.DataFrame, news: pd.DataFrame, lm_words: dict, finbert: pd.
 def build_ticker(rows: pd.DataFrame, news: pd.DataFrame, bars: pd.DataFrame, market: pd.DataFrame,
                  calendar: pd.DataFrame, lm_words: dict, finbert: pd.DataFrame | None = None) -> pd.DataFrame:
     rows = rows.reset_index(drop=True)
-    start = to_ns(rows["clock_start"])
+    start, known = to_ns(rows["clock_start"]), published_at(rows)
     bars, market = bars.sort_values("t"), market.sort_values("t")
-    own = price_context(start, bars, regular_bars(bars, calendar), calendar)
-    mkt = price_context(start, market, regular_bars(market, calendar), calendar, prefix="mkt_")
-    parts = [rows, timing(rows, calendar), attention(start, to_ns(news["created_at"])), own,
-             mkt[["mkt_pre_ret_30", "mkt_since_prev_close"]], content(rows, news, lm_words, finbert)]
+    own = price_context(start, known, bars, regular_bars(bars, calendar), calendar)
+    mkt = price_context(start, known, market, regular_bars(market, calendar), calendar, prefix="mkt_")
+    mkt = mkt[["mkt_pre_ret_30", "mkt_since_prev_close", "mkt_react_ret"]].rename(columns={"mkt_react_ret": "react_mkt"})
+    parts = [rows, timing(rows, calendar), attention(known, to_ns(news["created_at"])), own, mkt,
+             content(rows, news, lm_words, finbert)]
     return pd.concat(parts, axis=1)
 
 
@@ -179,8 +208,8 @@ def run() -> pd.DataFrame:
             print(f"  {i + 1}/{len(tickers)} tickers", flush=True)
     table = pd.concat(parts, ignore_index=True).sort_values("clock_start").reset_index(drop=True)
     table.to_parquet(config.FEATURES_PATH, index=False)
-    missing = table[CONTEXT + CONTENT].isna().mean()
-    print(f"{len(table):,} rows, {len(CONTEXT)} context + {len(CONTENT)} content features -> {config.FEATURES_PATH}")
+    missing = table[CONTEXT + CONTENT + REACTION].isna().mean()
+    print(f"{len(table):,} rows, {len(CONTEXT)} context + {len(CONTENT)} content + {len(REACTION)} reaction features -> {config.FEATURES_PATH}")
     print("share missing (only columns with any):")
     print(missing[missing > 0].round(4).to_string())
     return table

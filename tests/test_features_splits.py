@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 
 from sentimove.evaluate import direction_scores, size_scores
-from sentimove.features import CONTENT, CONTEXT, attention, build_ticker, content, price_context
+from sentimove.features import CONTENT, CONTEXT, REACTION, attention, build_ticker, content, price_context, timing
 from sentimove.market_calendar import build_calendar, to_ns
 from sentimove.sentiment import score_headlines
 from sentimove.splits import development_rows, walk_forward
@@ -30,19 +30,55 @@ def test_price_context_ignores_everything_from_the_clock_start_on():
     bars = make_bars()
     cal = build_calendar(make_bars("SPY", seed=1))
     starts = to_ns(pd.Series([et("2023-02-08 11:00"), et("2023-02-09 09:30")]))
-    before = price_context(starts, bars, regular_bars(bars, cal), cal)
+    known = to_ns(pd.Series([et("2023-02-08 10:57"), et("2023-02-08 17:30")]))
+    before = price_context(starts, known, bars, regular_bars(bars, cal), cal)
     changed = bars.copy()
     future = changed["t"] >= et("2023-02-08 11:00")
     changed.loc[future, ["o", "h", "l", "c"]] *= 3
     changed.loc[future, "v"] *= 50
-    after = price_context(starts[:1], changed, regular_bars(changed, cal), cal)
+    after = price_context(starts[:1], known[:1], changed, regular_bars(changed, cal), cal)
     assert before.notna().all().all()
     pd.testing.assert_series_equal(before.iloc[0], after.iloc[0])
-    # The bar that ends exactly at the clock start is allowed; changing it must change the features.
+
+
+def test_price_before_the_news_stops_at_publication():
+    """Article at 10:57, clock at 11:00. The 10:55 bar closes after publication: it may move the
+    reaction columns but nothing else. The 10:50 bar closed before publication and may."""
+    bars = make_bars()
+    cal = build_calendar(make_bars("SPY", seed=1))
+    start, known = to_ns(pd.Series([et("2023-02-08 11:00")])), to_ns(pd.Series([et("2023-02-08 10:57")]))
+    base = price_context(start, known, bars, regular_bars(bars, cal), cal).iloc[0]
     changed = bars.copy()
-    changed.loc[changed["t"] == et("2023-02-08 10:55"), "c"] *= 1.05
-    assert not np.isclose(price_context(starts[:1], changed, regular_bars(changed, cal), cal)["pre_ret_5"].iloc[0], before["pre_ret_5"].iloc[0])
-    assert before["since_open"].iloc[1] == 0.0          # at the open, today's open price is not known yet
+    spot = changed["t"] == et("2023-02-08 10:55")
+    changed.loc[spot, "c"] *= 1.05
+    changed.loc[spot, "v"] *= 40
+    moved = price_context(start, known, changed, regular_bars(changed, cal), cal).iloc[0]
+    before_cols = [c for c in base.index if not c.startswith("react_")]
+    pd.testing.assert_series_equal(base[before_cols], moved[before_cols])
+    assert moved["react_ret"] > base["react_ret"] + 4 and moved["react_volume"] > base["react_volume"]
+    changed = bars.copy()
+    changed.loc[changed["t"] == et("2023-02-08 10:50"), "c"] *= 1.05
+    assert price_context(start, known, changed, regular_bars(changed, cal), cal)["pre_ret_5"].iloc[0] > base["pre_ret_5"] + 4
+
+
+def test_overnight_news_does_not_see_the_pre_market_before_it():
+    """Published 17:30, clock at next 9:30. Bars after 17:30 are reaction, not context."""
+    bars = make_bars()
+    cal = build_calendar(make_bars("SPY", seed=1))
+    start, known = to_ns(pd.Series([et("2023-02-09 09:30")])), to_ns(pd.Series([et("2023-02-08 16:30")]))
+    base = price_context(start, known, bars, regular_bars(bars, cal), cal).iloc[0]
+    changed = bars.copy()
+    later = (changed["t"] >= et("2023-02-08 16:30")) & (changed["t"] < et("2023-02-09 09:30"))
+    changed.loc[later, "c"] *= 0.9
+    moved = price_context(start, known, changed, regular_bars(changed, cal), cal).iloc[0]
+    before_cols = [c for c in base.index if not c.startswith("react_")]
+    pd.testing.assert_series_equal(base[before_cols], moved[before_cols])
+    assert moved["react_ret"] < base["react_ret"] - 9
+    assert base["since_open"] == 0.0                     # published outside trading hours
+    # since_prev_close is measured from the 16:00 close that had already happened at 16:30
+    close = regular_bars(bars, cal).query("t < @et('2023-02-08 16:00')")["c"].iloc[-1]
+    last = bars[bars["t"] == et("2023-02-08 16:25")]["c"].iloc[0]
+    assert np.isclose(base["since_prev_close"], (last / close - 1) * 100)
 
 
 def test_attention_counts_only_earlier_articles():
@@ -67,7 +103,9 @@ def test_content_averages_event_articles_and_zeroes_controls():
     out = content(rows, news, LM)
     assert out["n_symbols"].tolist() == [2.0, 0.0] and out["has_summary"].iloc[0] == 0.5 and out["is_newsdesk"].iloc[0] == 0.5
     assert np.isclose(out["lm_tone"].iloc[0], 0.0) and out["vader_min"].iloc[0] < 0 < out["vader_max"].iloc[0]
-    assert out["delay_hours"].tolist() == [1.0, 0.0] and (out.iloc[1] == 0).all()
+    assert (out.iloc[1] == 0).all()
+    cal = build_calendar(make_bars("SPY", seed=1))
+    assert timing(rows.assign(session=["pre", "pre"]), cal)["delay_hours"].tolist() == [1.0, 0.0]
 
 
 def test_build_ticker_has_every_feature_once():
@@ -78,8 +116,9 @@ def test_build_ticker_has_every_feature_once():
     rows = pd.DataFrame({"ticker": "XYZ", "event_time": [et("2023-02-08 10:57")], "clock_start": [et("2023-02-08 11:00")],
                          "session": ["regular"], "article_ids": [[1]], "n_followups": 0, "n_articles": 1, "is_control": False, "ret_60": [0.1]})
     table = build_ticker(rows, news, bars, spy, cal, LM)
-    assert table.columns.is_unique and set(CONTEXT + CONTENT) <= set(table.columns)
-    assert table["minutes_since_open"].iloc[0] == 90 and table["news_1h"].iloc[0] == 1
+    assert table.columns.is_unique and set(CONTEXT + CONTENT + REACTION) <= set(table.columns)
+    assert table["minutes_since_open"].iloc[0] == 90 and table["news_1h"].iloc[0] == 0   # its own article is not "earlier"
+    assert np.isclose(table["delay_hours"].iloc[0], 0.05)
 
 
 def test_walk_forward_trains_only_on_the_past_and_skips_a_day():
