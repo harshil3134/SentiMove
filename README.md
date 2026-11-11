@@ -47,7 +47,7 @@ which price feed) before anything large is downloaded.
 - [x] FinBERT scores for headlines and summaries
 - [x] Features split at publication time: before the news / news content / reaction so far
 - [x] Linear and tree models (ridge, elastic net, LightGBM, random forest) with significance tests
-- [ ] Neural models (MLP, GRU)
+- [x] Neural models (MLP, GRU on the last 12 bars)
 - [ ] Report
 
 ## Credits

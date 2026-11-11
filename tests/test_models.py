@@ -3,9 +3,13 @@ import pandas as pd
 import pytest
 
 from sentimove.compare import compare_all, day_block_bootstrap, holm
-from sentimove.models import REGISTRY
+from sentimove.models import MODEL_FILES, NEURAL, load
 from sentimove.models.base import TASKS, predict
+from sentimove.features import SEQUENCE_STEPS
 from sentimove.train import fit_best, score_predictions, tuning_split
+
+
+SEQ = [c for step in SEQUENCE_STEPS for c in step]
 
 
 def make_rows(n=1500, seed=0):
@@ -15,25 +19,46 @@ def make_rows(n=1500, seed=0):
     signal[::25] = np.nan                                             # models must cope with gaps
     clean = np.nan_to_num(signal)
     start = pd.Timestamp("2021-01-04 15:00", tz="UTC") + pd.to_timedelta(np.sort(rng.integers(0, 300, n)), unit="D")
-    return pd.DataFrame({"clock_start": start, "signal": signal, "noise": noise,
+    rows = pd.DataFrame({"clock_start": start, "signal": signal, "noise": noise,
                          "direction": (clean + rng.normal(0, 0.5, n) > 0).astype(float),
                          "magnitude": np.exp(0.8 * clean + rng.normal(0, 0.3, n)) * 0.3})
+    path = pd.DataFrame(rng.normal(size=(n, len(SEQ))), columns=SEQ)      # a price path that means nothing
+    path.iloc[::40, 3] = np.nan
+    return pd.concat([rows, path], axis=1)
 
 
-@pytest.mark.parametrize("name", sorted(REGISTRY))
-@pytest.mark.parametrize("task", TASKS)
-def test_every_model_learns_a_planted_signal(name, task):
+def check_planted_signal(name, task):
+    module = load(name)
     rows = make_rows()
     train, test = rows.iloc[:1100], rows.iloc[1100:]
-    model, best = fit_best(REGISTRY[name], task, train, ["signal", "noise"], fraction=0.2, seed=0)
-    assert best in REGISTRY[name].GRID
-    out = predict(model, task, test[["signal", "noise"]])
+    columns = ["signal", "noise"] + getattr(module, "EXTRA_COLUMNS", [])
+    model, best = fit_best(module, task, train, columns, fraction=0.2, seed=0)
+    assert best in module.GRID
+    out = predict(model, task, test[columns])
     assert out.shape == (len(test),) and np.isfinite(out).all()
     if task == "direction":
         assert ((out > 0.5) == (test["direction"] == 1)).mean() > 0.75 and out.min() >= 0 and out.max() <= 1
     else:
         naive = np.abs(test["magnitude"] - train["magnitude"].median()).mean()
         assert np.abs(test["magnitude"] - out).mean() < 0.8 * naive and out.min() >= 0
+
+
+@pytest.mark.parametrize("name", sorted(m for m in MODEL_FILES if m != "lightgbm"))
+@pytest.mark.parametrize("task", TASKS)
+def test_every_model_learns_a_planted_signal(name, task):
+    check_planted_signal(name, task)
+
+
+def test_lightgbm_learns_a_planted_signal_in_its_own_process():
+    """LightGBM and PyTorch cannot be loaded into one process on a Mac, so this check runs separately."""
+    import subprocess
+    import sys
+    from pathlib import Path
+    code = ("import sys; sys.path[:0] = ['src', '.', 'tests']\n"
+            "from test_models import check_planted_signal\n"
+            "[check_planted_signal('lightgbm', task) for task in ('direction', 'size')]\n")
+    done = subprocess.run([sys.executable, "-c", code], cwd=Path(__file__).resolve().parents[1], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr[-2000:]
 
 
 def test_tuning_split_uses_the_most_recent_days():
@@ -71,3 +96,30 @@ def test_compare_all_finds_the_useful_feature_set():
     assert table.loc["content, given context", "real"] and table.loc["content, given context and reaction", "real"]
     assert not table.loc["reaction, given context", "real"] and table.loc["vs baseline", "real"]
     assert len(score_predictions(pd.concat(parts))) == 5
+
+
+def test_gru_reads_the_price_path():
+    """The answer is hidden in the path only (did the 12 bars drift up?), not in any ordinary feature."""
+    rng = np.random.default_rng(3)
+    n = 3000
+    ret_cols = [step[0] for step in SEQUENCE_STEPS]
+    rows = pd.DataFrame(rng.normal(size=(n, len(SEQ))), columns=SEQ)
+    rows["noise"] = rng.normal(size=n)
+    rows["direction"] = (rows[ret_cols].sum(axis=1) > 0).astype(float)
+    train, test = rows.iloc[:2400], rows.iloc[2400:]
+    columns = ["noise"] + SEQ
+    gru_model = load("gru").make("direction", load("gru").GRID[0], 0).fit(train[columns], train["direction"])
+    hit = ((predict(gru_model, "direction", test[columns]) > 0.5) == (test["direction"] == 1)).mean()
+    assert hit > 0.85
+    mlp_model = load("mlp").make("direction", load("mlp").GRID[0], 0).fit(train[["noise"]], train["direction"])
+    blind = ((predict(mlp_model, "direction", test[["noise"]]) > 0.5) == (test["direction"] == 1)).mean()
+    assert blind < 0.6
+
+
+def test_neural_scaling_is_learned_from_training_rows_only():
+    rows = make_rows(600)
+    model = load("mlp").make("size", load("mlp").GRID[0], 0).fit(rows[["signal", "noise"]], rows["magnitude"])
+    one = predict(model, "size", rows[["signal", "noise"]].iloc[:5])
+    shifted = pd.concat([rows[["signal", "noise"]].iloc[:5], rows[["signal", "noise"]].iloc[5:] * 100])
+    assert np.allclose(one, predict(model, "size", shifted)[:5], atol=1e-5)   # other rows do not change a forecast
+    assert len(model.nets_) == 3 and all(e >= 1 for e in model.epochs_)

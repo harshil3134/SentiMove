@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 
 from sentimove.evaluate import direction_scores, size_scores
-from sentimove.features import CONTENT, CONTEXT, REACTION, attention, build_ticker, content, price_context, timing
+from sentimove.features import CONTENT, CONTEXT, REACTION, SEQUENCE_STEPS, attention, build_ticker, content, price_context, price_path, timing
 from sentimove.market_calendar import build_calendar, to_ns
 from sentimove.sentiment import score_headlines
 from sentimove.splits import development_rows, walk_forward
@@ -166,3 +166,18 @@ def test_finbert_article_scoring_skips_blank_summaries():
     out = score_articles(arts, fake)
     assert calls == [["A & B rise", "C falls"], ["It's up"]]
     assert np.isclose(out.loc[7, "sum_pos"], 0.6) and np.isnan(out.loc[8, "sum_pos"]) and np.isclose(out.loc[8, "head_neg"], 0.3)
+
+
+def test_price_path_stops_at_publication():
+    bars = make_bars()
+    cal = build_calendar(make_bars("SPY", seed=1))
+    known = to_ns(pd.Series([et("2023-02-08 10:57")]))
+    base = price_path(known, bars, regular_bars(bars, cal), cal)
+    assert base.shape == (1, 24) and base.notna().all().all()
+    newest, older = SEQUENCE_STEPS[-1][0], SEQUENCE_STEPS[-2][0]
+    expected = (bars.loc[bars["t"] == et("2023-02-08 10:50"), "c"].iloc[0] / bars.loc[bars["t"] == et("2023-02-08 10:45"), "c"].iloc[0] - 1) * 100
+    assert np.isclose(base[newest].iloc[0], expected)                    # 10:50 is the last bar closed by 10:57
+    changed = bars.copy()
+    changed.loc[changed["t"] >= et("2023-02-08 10:55"), ["c", "v"]] *= 7
+    pd.testing.assert_frame_equal(base, price_path(known, changed, regular_bars(changed, cal), cal))
+    assert base[older].iloc[0] != base[newest].iloc[0]

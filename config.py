@@ -51,8 +51,9 @@ FINBERT_PATH = DATA_DIR / "processed" / "finbert.parquet"   # one row per articl
 TEST_YEARS = [2020, 2021, 2022, 2023]    # walk-forward: train on all earlier years, test on this one
 
 # ---------------------------------------------------------------- models
-MODELS = ["ridge", "elastic_net", "lightgbm", "random_forest"]      # one file each in src/sentimove/models/
+MODELS = ["ridge", "elastic_net", "lightgbm", "random_forest", "mlp", "gru"]      # one file each in src/sentimove/models/
 FEATURE_SETS = ["context", "context+content", "context+reaction", "all"]
 TUNE_FRACTION = 0.15                     # most recent share of training dates used to choose settings
+RETRAIN_ALL = False                      # False = keep models already in outputs/models and train only new ones
 TRAIN_TICKERS = []                       # empty = all stocks; list a few for a quick smoke run
 BOOTSTRAP_SAMPLES = 2000                 # day-block resamples behind every confidence range

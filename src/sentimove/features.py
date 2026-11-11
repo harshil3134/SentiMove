@@ -37,6 +37,10 @@ CONTEXT = [
     "mkt_pre_ret_30", "mkt_since_prev_close",
 ]
 REACTION = ["react_ret", "react_mkt", "react_volume"]
+# The price path before the news, for the GRU: the last 12 bars closed by publication, oldest first,
+# each as (return over that bar in %, volume relative to a normal bar).
+N_STEPS = 12
+SEQUENCE_STEPS = [[f"seq_ret_{i:02d}", f"seq_vol_{i:02d}"] for i in range(1, N_STEPS + 1)]
 CONTENT = [
     "n_articles", "n_symbols", "has_summary", "is_newsdesk",
     "vader", "vader_min", "vader_max", "lm_tone", "lm_pos", "lm_neg", "lm_uncertain", "n_words",
@@ -107,6 +111,25 @@ def price_context(start: np.ndarray, known: np.ndarray, bars: pd.DataFrame, regu
     n_bars = hi_start - hi
     per_bar = (cum[hi_start] - cum[hi]) / np.maximum(n_bars, 1)
     out[f"{prefix}react_volume"] = np.where(n_bars > 0, per_bar / (usual / 78), 0.0)     # 78 five-minute bars in a day
+    return out
+
+
+def price_path(known: np.ndarray, bars: pd.DataFrame, regular: pd.DataFrame, calendar: pd.DataFrame) -> pd.DataFrame:
+    """The last N_STEPS bars that had closed by publication. A bar is missing (NaN) if it or the bar
+    before it is more than four days older than the publication time."""
+    t, c, v = to_ns(bars["t"]), bars["c"].to_numpy(float), bars["v"].to_numpy(float)
+    closes = to_ns(calendar["close"])
+    usual = daily_table(regular, calendar)["avg_volume"].to_numpy()
+    nxt = np.clip(np.searchsorted(closes, known, side="right"), 0, len(closes) - 1)
+    last = _last_closed(t, known)
+    idx = last[:, None] - np.arange(N_STEPS - 1, -1, -1)[None, :]            # oldest ... newest
+    ok = (idx >= 1) & (known[:, None] - t[np.clip(idx - 1, 0, None)] <= 4 * DAY_NS)
+    safe = np.clip(idx, 1, None)
+    ret = np.where(ok, (c[safe] / c[safe - 1] - 1) * 100, np.nan)
+    vol = np.where(ok, v[safe] / (usual[nxt][:, None] / 78), np.nan)
+    out = pd.DataFrame(index=range(len(known)))
+    for i, (ret_col, vol_col) in enumerate(SEQUENCE_STEPS):
+        out[ret_col], out[vol_col] = ret[:, i], vol[:, i]
     return out
 
 
@@ -185,8 +208,9 @@ def build_ticker(rows: pd.DataFrame, news: pd.DataFrame, bars: pd.DataFrame, mar
     own = price_context(start, known, bars, regular_bars(bars, calendar), calendar)
     mkt = price_context(start, known, market, regular_bars(market, calendar), calendar, prefix="mkt_")
     mkt = mkt[["mkt_pre_ret_30", "mkt_since_prev_close", "mkt_react_ret"]].rename(columns={"mkt_react_ret": "react_mkt"})
+    regular = regular_bars(bars, calendar)
     parts = [rows, timing(rows, calendar), attention(known, to_ns(news["created_at"])), own, mkt,
-             content(rows, news, lm_words, finbert)]
+             content(rows, news, lm_words, finbert), price_path(known, bars, regular, calendar)]
     return pd.concat(parts, axis=1)
 
 
@@ -206,7 +230,7 @@ def run() -> pd.DataFrame:
         parts.append(build_ticker(events[events["ticker"] == ticker], news, bars, market, calendar, lm_words, finbert))
         if (i + 1) % 20 == 0:
             print(f"  {i + 1}/{len(tickers)} tickers", flush=True)
-    table = pd.concat(parts, ignore_index=True).sort_values("clock_start").reset_index(drop=True)
+    table = pd.concat(parts, ignore_index=True).sort_values(["clock_start", "ticker", "is_control"], kind="stable").reset_index(drop=True)
     table.to_parquet(config.FEATURES_PATH, index=False)
     missing = table[CONTEXT + CONTENT + REACTION].isna().mean()
     print(f"{len(table):,} rows, {len(CONTEXT)} context + {len(CONTENT)} content + {len(REACTION)} reaction features -> {config.FEATURES_PATH}")

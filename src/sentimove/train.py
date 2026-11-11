@@ -20,7 +20,7 @@ import config
 from sentimove.baselines import direction_baselines, size_baselines
 from sentimove.evaluate import direction_scores, size_scores
 from sentimove.features import CONTENT, CONTEXT, REACTION
-from sentimove.models import REGISTRY
+from sentimove.models import NEURAL, load
 from sentimove.models.base import TASKS, predict
 from sentimove.splits import development_rows, walk_forward
 
@@ -62,41 +62,76 @@ def fit_best(module, task: str, train: pd.DataFrame, columns: list[str], fractio
     return module.make(task, best, seed).fit(train[columns], train[target]), best
 
 
-def load_rows() -> pd.DataFrame:
+def load_rows(tickers: list[str] | None = None) -> pd.DataFrame:
     table = development_rows(pd.read_parquet(config.FEATURES_PATH), config.HOLDOUT_START)
     table = table[~table["is_control"] & table["excess_60"].notna()].reset_index(drop=True)
-    if config.TRAIN_TICKERS:
-        table = table[table["ticker"].isin(config.TRAIN_TICKERS)].reset_index(drop=True)
+    if tickers:
+        table = table[table["ticker"].isin(tickers)].reset_index(drop=True)
+    table["row"] = table.index
     return table
 
 
-def run() -> pd.DataFrame:
-    table = load_rows()
-    table["row"] = table.index
-    began = time.time()
-    predictions, chosen = [], []
-    for year, train_idx, test_idx in walk_forward(table, config.TEST_YEARS):
+KEEP = ["row", "ticker", "clock_start", "session", "direction", "magnitude"]
+
+
+def baseline_forecasts(table: pd.DataFrame, test_years: list[int]) -> pd.DataFrame:
+    """The naive forecasts, in the same layout as model forecasts, so everything is scored on identical rows."""
+    parts = []
+    for year, train_idx, test_idx in walk_forward(table, test_years):
         train, test = table.loc[train_idx], table.loc[test_idx]
-        keep = test[["row", "ticker", "clock_start", "session", "direction", "magnitude"]].assign(year=year)
-        # Baselines go in the same file so everything is compared on identical rows.
+        keep = test[KEEP].assign(year=year)
         for task, forecasts in (("direction", direction_baselines(train, test)), ("size", size_baselines(train, test))):
             for name, values in forecasts.items():
-                predictions.append(keep.assign(task=task, model=name, features="none", predicted=values))
-        for model_name in config.MODELS:
-            module = REGISTRY[model_name]
+                parts.append(keep.assign(task=task, model=name, features="none", predicted=values))
+    return pd.concat(parts, ignore_index=True)
+
+
+def train_models(names: list[str], test_years: list[int], tickers: list[str], parts_dir: str) -> None:
+    """Train these models walk-forward and save one forecast file per model in `parts_dir`."""
+    from pathlib import Path
+
+    table = load_rows(tickers)
+    began = time.time()
+    for name in names:
+        module = load(name)
+        predictions, chosen = [], []
+        for year, train_idx, test_idx in walk_forward(table, test_years):
+            train, test = table.loc[train_idx], table.loc[test_idx]
+            keep = test[KEEP].assign(year=year)
             for set_name in config.FEATURE_SETS:
-                columns = FEATURE_SETS[set_name]
+                columns = FEATURE_SETS[set_name] + getattr(module, "EXTRA_COLUMNS", [])
                 for task in TASKS:
                     model, best = fit_best(module, task, train, columns, config.TUNE_FRACTION, config.SEED)
-                    predictions.append(keep.assign(task=task, model=model_name, features=set_name,
+                    predictions.append(keep.assign(task=task, model=name, features=set_name,
                                                    predicted=predict(model, task, test[columns])))
-                    chosen.append({"year": year, "model": model_name, "features": set_name, "task": task, **best})
-            print(f"  {year} {model_name:14s} done ({(time.time() - began) / 60:.1f} min, train={len(train):,} test={len(test):,})", flush=True)
-    predictions = pd.concat(predictions, ignore_index=True)
+                    chosen.append({"year": year, "model": name, "features": set_name, "task": task, **best})
+            print(f"  {name:14s} {year} done ({(time.time() - began) / 60:.1f} min, train={len(train):,} test={len(test):,})", flush=True)
+        pd.DataFrame(chosen).to_csv(Path(parts_dir) / f"{name}_settings.csv", index=False)
+        pd.concat(predictions, ignore_index=True).to_parquet(Path(parts_dir) / f"{name}.parquet", index=False)   # written last = "finished"
+
+
+def run() -> pd.DataFrame:
+    import multiprocessing
+
     out = config.OUTPUT_DIR / "models"
-    out.mkdir(parents=True, exist_ok=True)
+    parts = out / "parts"
+    parts.mkdir(parents=True, exist_ok=True)
+    # A model whose forecast file exists is kept, so adding a model does not retrain the others.
+    todo = [m for m in config.MODELS if config.RETRAIN_ALL or not (parts / f"{m}.parquet").exists()]
+    print(f"already trained: {[m for m in config.MODELS if m not in todo]}; training now: {todo}")
+    # PyTorch and LightGBM cannot share a process on a Mac (see models/__init__.py): one process per group.
+    groups = [[m for m in todo if m not in NEURAL], [m for m in todo if m in NEURAL]]
+    for group in filter(None, groups):
+        worker = multiprocessing.get_context("spawn").Process(
+            target=train_models, args=(group, config.TEST_YEARS, config.TRAIN_TICKERS, str(parts)))
+        worker.start()
+        worker.join()
+        if worker.exitcode != 0:
+            raise SystemExit(f"Training {group} failed (exit code {worker.exitcode}); see the output above.")
+    baselines = baseline_forecasts(load_rows(config.TRAIN_TICKERS), config.TEST_YEARS)
+    predictions = pd.concat([baselines, *[pd.read_parquet(parts / f"{m}.parquet") for m in config.MODELS]], ignore_index=True)
     predictions.to_parquet(out / "predictions.parquet", index=False)
-    pd.DataFrame(chosen).to_csv(out / "chosen_settings.csv", index=False)
+    pd.concat([pd.read_csv(parts / f"{m}_settings.csv") for m in config.MODELS], ignore_index=True).to_csv(out / "chosen_settings.csv", index=False)
     metrics = score_predictions(predictions)
     metrics.to_csv(out / "metrics.csv", index=False)
     print(summary_table(metrics).to_string())
