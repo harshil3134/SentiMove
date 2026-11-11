@@ -14,6 +14,7 @@ import pandas as pd
 
 import config
 from sentimove.market_calendar import ET, build_calendar, to_ns
+from sentimove.finbert import COLUMNS as FINBERT_COLUMNS, clean
 from sentimove.sentiment import HEADLINE_TYPES, load_lm_words, score_headlines
 from sentimove.targets import regular_bars
 from sentimove.universe import pick_tickers
@@ -32,6 +33,8 @@ CONTEXT = [
 CONTENT = [
     "n_articles", "delay_hours", "n_symbols", "has_summary", "is_newsdesk",
     "vader", "vader_min", "vader_max", "lm_tone", "lm_pos", "lm_neg", "lm_uncertain", "n_words",
+    "fb_tone", "fb_tone_min", "fb_tone_max", "fb_neutral",          # FinBERT on the headline
+    "fb_sum_tone", "sum_vader", "sum_lm_tone",                      # the summary; 0 when there is none (see has_summary)
     *[f"is_{name}" for name in HEADLINE_TYPES],
 ]
 
@@ -107,8 +110,12 @@ def timing(rows: pd.DataFrame, calendar: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
-def content(rows: pd.DataFrame, news: pd.DataFrame, lm_words: dict) -> pd.DataFrame:
-    """Scores of the articles each event holds at its clock start, averaged. Control rows get zeros."""
+def content(rows: pd.DataFrame, news: pd.DataFrame, lm_words: dict, finbert: pd.DataFrame | None = None) -> pd.DataFrame:
+    """Scores of the articles each event holds at its clock start, averaged. Control rows get zeros.
+
+    `finbert` is the per-article table from the finbert stage (indexed by id). Summary scores are
+    averaged over the articles that have a summary, and are 0 when none does.
+    """
     columns = [c for c in CONTENT if c != "n_articles"]            # n_articles is already on the event row
     out = pd.DataFrame(0.0, index=range(len(rows)), columns=columns)
     pairs = rows["article_ids"].reset_index(drop=True).explode().dropna()
@@ -120,26 +127,37 @@ def content(rows: pd.DataFrame, news: pd.DataFrame, lm_words: dict) -> pd.DataFr
     used = news.loc[pairs["id"].unique()]
     scores = score_headlines(used["headline"], lm_words)
     scores["n_symbols"] = used["symbols"].map(len)
-    scores["has_summary"] = (used["summary"].fillna("").str.len() > 0).astype(float)
+    summary = used["summary"].map(clean)
+    has_summary = summary.str.len() > 0
+    scores["has_summary"] = has_summary.astype(float)
+    summary_scores = score_headlines(summary[has_summary], lm_words)
+    scores["sum_vader"] = summary_scores["vader"].astype(float)     # NaN where there is no summary
+    scores["sum_lm_tone"] = summary_scores["lm_tone"].astype(float)
+    fb = finbert.reindex(used.index) if finbert is not None else pd.DataFrame(np.nan, index=used.index, columns=FINBERT_COLUMNS)
+    scores["fb_tone"] = fb["head_pos"] - fb["head_neg"]
+    scores["fb_neutral"] = fb["head_neu"]
+    scores["fb_sum_tone"] = fb["sum_pos"] - fb["sum_neg"]
     scores["is_newsdesk"] = used["author"].fillna("").str.contains("newsdesk", case=False).astype(float)
     joined = pairs.join(scores, on="id")
     mean = joined.drop(columns="id").groupby("row").mean()
     mean["vader_min"] = joined.groupby("row")["vader"].min()
     mean["vader_max"] = joined.groupby("row")["vader"].max()
+    mean["fb_tone_min"] = joined.groupby("row")["fb_tone"].min()
+    mean["fb_tone_max"] = joined.groupby("row")["fb_tone"].max()
     for col in mean.columns:
-        out.loc[mean.index, col] = mean[col].to_numpy()
+        out.loc[mean.index, col] = mean[col].fillna(0.0).to_numpy()   # the mean skips missing scores; all missing -> 0
     return out
 
 
 def build_ticker(rows: pd.DataFrame, news: pd.DataFrame, bars: pd.DataFrame, market: pd.DataFrame,
-                 calendar: pd.DataFrame, lm_words: dict) -> pd.DataFrame:
+                 calendar: pd.DataFrame, lm_words: dict, finbert: pd.DataFrame | None = None) -> pd.DataFrame:
     rows = rows.reset_index(drop=True)
     start = to_ns(rows["clock_start"])
     bars, market = bars.sort_values("t"), market.sort_values("t")
     own = price_context(start, bars, regular_bars(bars, calendar), calendar)
     mkt = price_context(start, market, regular_bars(market, calendar), calendar, prefix="mkt_")
     parts = [rows, timing(rows, calendar), attention(start, to_ns(news["created_at"])), own,
-             mkt[["mkt_pre_ret_30", "mkt_since_prev_close"]], content(rows, news, lm_words)]
+             mkt[["mkt_pre_ret_30", "mkt_since_prev_close"]], content(rows, news, lm_words, finbert)]
     return pd.concat(parts, axis=1)
 
 
@@ -148,12 +166,15 @@ def run() -> pd.DataFrame:
     market = pd.read_parquet(config.BARS_DIR / f"{config.MARKET_SYMBOL}.parquet")
     calendar = build_calendar(market)
     lm_words = load_lm_words(config.LM_DICTIONARY)
+    finbert = pd.read_parquet(config.FINBERT_PATH) if config.FINBERT_PATH.exists() else None
+    if finbert is None:
+        print("No FinBERT scores found (run the finbert stage first); fb_* features will be 0.")
     tickers = pick_tickers(config.UNIVERSE_RANKING, config.N_TICKERS, config.INCLUDE_TICKERS, config.EXCLUDE_TICKERS)
     parts = []
     for i, ticker in enumerate(tickers):
         news = pd.read_parquet(config.NEWS_DIR / f"{ticker}.parquet")
         bars = pd.read_parquet(config.BARS_DIR / f"{ticker}.parquet")
-        parts.append(build_ticker(events[events["ticker"] == ticker], news, bars, market, calendar, lm_words))
+        parts.append(build_ticker(events[events["ticker"] == ticker], news, bars, market, calendar, lm_words, finbert))
         if (i + 1) % 20 == 0:
             print(f"  {i + 1}/{len(tickers)} tickers", flush=True)
     table = pd.concat(parts, ignore_index=True).sort_values("clock_start").reset_index(drop=True)

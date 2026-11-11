@@ -6,5 +6,7 @@ pytest
 numpy
 scikit-learn
 vaderSentiment
+torch
+transformers
 # added as the later stages are built:
-# lightgbm matplotlib torch
+# lightgbm matplotlib

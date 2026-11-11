@@ -98,3 +98,32 @@ def test_scores():
     assert direction_scores(y, np.full(4, 0.5))["auroc"] == 0.5
     scores = size_scores(np.array([1.0, 3.0]), np.array([1.0, 2.0]), np.array([0.0, 0.0]))
     assert scores["mae"] == 0.5 and np.isclose(scores["skill"], 0.75)
+
+
+def test_finbert_and_summary_scores_reach_the_event():
+    news = pd.DataFrame({"id": [1, 2, 3], "headline": ["Acme Strong Gains", "Acme Lawsuit Loss", "Acme Update"],
+                         "summary": ["Strong gains again", "   ", ""], "author": ["Jo", "Jo", "Jo"], "symbols": [["XYZ"]] * 3})
+    finbert = pd.DataFrame({"head_pos": [0.9, 0.1, 0.2], "head_neg": [0.0, 0.7, 0.2], "head_neu": [0.1, 0.2, 0.6],
+                            "sum_pos": [0.8, np.nan, np.nan], "sum_neg": [0.1, np.nan, np.nan], "sum_neu": [0.1, np.nan, np.nan]}, index=[1, 2, 3])
+    rows = pd.DataFrame({"article_ids": [[1, 2], [3], []], "n_articles": [2, 1, 0],
+                         "event_time": [et("2023-02-08 08:30")] * 2 + [pd.NaT], "clock_start": [et("2023-02-08 09:30")] * 3})
+    out = content(rows, news, LM, finbert)
+    first = out.iloc[0]
+    assert np.isclose(first["fb_tone"], 0.15) and np.isclose(first["fb_tone_min"], -0.6) and np.isclose(first["fb_tone_max"], 0.9)
+    assert first["has_summary"] == 0.5                                   # a blank summary is not a summary
+    assert np.isclose(first["fb_sum_tone"], 0.7) and first["sum_lm_tone"] > 0   # only the article that has one
+    assert out.loc[1, ["has_summary", "fb_sum_tone", "sum_vader"]].tolist() == [0.0, 0.0, 0.0]
+    assert (out.iloc[2] == 0).all()
+    assert content(rows, news, LM)["fb_tone"].tolist() == [0.0, 0.0, 0.0]       # no FinBERT table -> zeros
+
+
+def test_finbert_article_scoring_skips_blank_summaries():
+    from sentimove.finbert import score_articles
+    calls = []
+    def fake(texts):
+        calls.append(list(texts))
+        return np.tile([0.6, 0.3, 0.1], (len(texts), 1))
+    arts = pd.DataFrame({"id": [7, 8], "headline": ["A &amp; B rise", "C falls"], "summary": ["It&#39;s up", None]})
+    out = score_articles(arts, fake)
+    assert calls == [["A & B rise", "C falls"], ["It's up"]]
+    assert np.isclose(out.loc[7, "sum_pos"], 0.6) and np.isnan(out.loc[8, "sum_pos"]) and np.isclose(out.loc[8, "head_neg"], 0.3)

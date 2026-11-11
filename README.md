@@ -44,6 +44,7 @@ which price feed) before anything large is downloaded.
 - [x] Full download: 100 stocks plus SPY, 2016–2025, news with exact times and 5-minute bars
 - [x] Events and targets: clock-start rules, round-up filter, merging, control rows
 - [x] Features (context vs news content) and naive baselines, walk-forward 2020–2023
+- [x] FinBERT scores for headlines and summaries
 - [ ] Linear, tree and neural models
 - [ ] Report
 

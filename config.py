@@ -8,7 +8,7 @@ CACHE_DIR = DATA_DIR / "alpaca"          # downloaded news and bars, one parquet
 OUTPUT_DIR = ROOT / "outputs"
 
 # Which stages main.py runs, in order. Stages are added here as they are built.
-STAGES = ["features", "baselines"]  # available: test_pull, download, events, features, baselines
+STAGES = ["features", "baselines"]  # available: test_pull, download, events, finbert, features, baselines
 
 # ---------------------------------------------------------------- Alpaca
 ALPACA_DATA_URL = "https://data.alpaca.markets"
@@ -44,4 +44,8 @@ EVENTS_PATH = DATA_DIR / "processed" / "events.parquet"   # one row per news eve
 SEED = 7
 FEATURES_PATH = DATA_DIR / "processed" / "features.parquet"   # events plus everything known at the clock start
 LM_DICTIONARY = DATA_DIR / "external" / "Loughran-McDonald_MasterDictionary_1993-2025.csv"
+FINBERT_MODEL = "ProsusAI/finbert"        # finance-tuned BERT: positive / negative / neutral
+FINBERT_BATCH = 64
+FINBERT_CHUNK = 10_000                   # articles scored between saves
+FINBERT_PATH = DATA_DIR / "processed" / "finbert.parquet"   # one row per article id
 TEST_YEARS = [2020, 2021, 2022, 2023]    # walk-forward: train on all earlier years, test on this one
