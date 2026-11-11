@@ -49,9 +49,25 @@ which price feed) before anything large is downloaded.
 - [x] Linear and tree models (ridge, elastic net, LightGBM, random forest) with significance tests
 - [x] Neural models (MLP, GRU on the last 12 bars)
 - [x] Report: tables and charts in `outputs/report/`
-- [ ] One-time holdout run (2024–2025)
+- [x] One-time holdout run (2024–2025)
 
 ## Credits
 
 The evaluation approach (block bootstrap, Holm correction, leakage tests) follows the NewsGate
 course project by Vyom Shah, Harshil Patel and Harmit Patel. Not investment advice.
+
+## Results in short
+
+Six models (ridge, elastic net, LightGBM, random forest, MLP, GRU), walk-forward on 2020–2023, then one
+run on the untouched 2024–2025 holdout (43,733 news events).
+
+| | Walk-forward 2020–2023 | Holdout 2024–2025 |
+|---|---|---|
+| Direction, best AUROC (0.50 = coin flip) | 0.512 | 0.515 |
+| Size of move, baseline error | 0.4076 | 0.3679 |
+| Size of move, best model error (LightGBM, all features) | 0.3835 | 0.3517 |
+
+- Direction after news is not usefully predictable from sentiment, FinBERT, headline type or the price path.
+- The size of the move is predictable; most of that comes from timing and volatility, some from the first
+  price reaction, and a little from what the news says.
+- Stocks give back about 40% of their intraday peak by the close, with or without news.
