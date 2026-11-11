@@ -9,5 +9,4 @@ vaderSentiment
 torch
 transformers
 lightgbm
-# added as the later stages are built:
-# matplotlib
+matplotlib

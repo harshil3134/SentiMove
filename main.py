@@ -6,7 +6,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 
 import config  # noqa: E402
-from sentimove import baselines, compare, download, events, features, finbert, test_pull, train  # noqa: E402
+from sentimove import baselines, compare, download, events, features, finbert, report, test_pull, train  # noqa: E402
 
 STAGE_FUNCTIONS = {
     "test_pull": test_pull.run,
@@ -17,6 +17,7 @@ STAGE_FUNCTIONS = {
     "baselines": baselines.run,
     "train": train.run,
     "compare": compare.run,
+    "report": report.run,
 }
 
 

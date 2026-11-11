@@ -8,7 +8,7 @@ CACHE_DIR = DATA_DIR / "alpaca"          # downloaded news and bars, one parquet
 OUTPUT_DIR = ROOT / "outputs"
 
 # Which stages main.py runs, in order. Stages are added here as they are built.
-STAGES = ["train", "compare"] # available: test_pull, download, events, finbert, features, baselines, train
+STAGES = ["report"] # available: test_pull, download, events, finbert, features, baselines, train, compare, report
 
 # ---------------------------------------------------------------- Alpaca
 ALPACA_DATA_URL = "https://data.alpaca.markets"

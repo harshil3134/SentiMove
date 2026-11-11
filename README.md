@@ -48,7 +48,8 @@ which price feed) before anything large is downloaded.
 - [x] Features split at publication time: before the news / news content / reaction so far
 - [x] Linear and tree models (ridge, elastic net, LightGBM, random forest) with significance tests
 - [x] Neural models (MLP, GRU on the last 12 bars)
-- [ ] Report
+- [x] Report: tables and charts in `outputs/report/`
+- [ ] One-time holdout run (2024–2025)
 
 ## Credits
 

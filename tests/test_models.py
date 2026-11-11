@@ -123,3 +123,14 @@ def test_neural_scaling_is_learned_from_training_rows_only():
     shifted = pd.concat([rows[["signal", "noise"]].iloc[:5], rows[["signal", "noise"]].iloc[5:] * 100])
     assert np.allclose(one, predict(model, "size", shifted)[:5], atol=1e-5)   # other rows do not change a forecast
     assert len(model.nets_) == 3 and all(e >= 1 for e in model.epochs_)
+
+
+def test_report_tables():
+    from sentimove.report import fade_table, markdown
+    rows = pd.DataFrame({"kind": ["news"] * 3 + ["quiet"], "peak": [5.0, -4.0, 2.0, 1.0], "fade": [3.0, 1.0, 0.5, 0.2],
+                         "ret_close": [2.0, -3.0, 1.5, 0.8]})
+    table = fade_table(rows, ["kind"])
+    assert table.loc["news", "events"] == 3 and table.loc["news", "median_peak"] == 4.0
+    assert table.loc["news", "share_given_back"] == 0.25              # median of 0.6, 0.25, 0.25
+    text = markdown(pd.DataFrame({"events": [12345.0]}, index=pd.Index([2021], name="year")))
+    assert "| 2021 | 12,345 |" in text
