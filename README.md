@@ -46,7 +46,8 @@ which price feed) before anything large is downloaded.
 - [x] Features (context vs news content) and naive baselines, walk-forward 2020–2023
 - [x] FinBERT scores for headlines and summaries
 - [x] Features split at publication time: before the news / news content / reaction so far
-- [ ] Linear, tree and neural models
+- [x] Linear and tree models (ridge, elastic net, LightGBM, random forest) with significance tests
+- [ ] Neural models (MLP, GRU)
 - [ ] Report
 
 ## Credits

@@ -8,7 +8,7 @@ CACHE_DIR = DATA_DIR / "alpaca"          # downloaded news and bars, one parquet
 OUTPUT_DIR = ROOT / "outputs"
 
 # Which stages main.py runs, in order. Stages are added here as they are built.
-STAGES = ["events", "features", "baselines"]  # available: test_pull, download, events, finbert, features, baselines
+STAGES = ["train", "compare"] # available: test_pull, download, events, finbert, features, baselines, train
 
 # ---------------------------------------------------------------- Alpaca
 ALPACA_DATA_URL = "https://data.alpaca.markets"
@@ -49,3 +49,10 @@ FINBERT_BATCH = 64
 FINBERT_CHUNK = 10_000                   # articles scored between saves
 FINBERT_PATH = DATA_DIR / "processed" / "finbert.parquet"   # one row per article id
 TEST_YEARS = [2020, 2021, 2022, 2023]    # walk-forward: train on all earlier years, test on this one
+
+# ---------------------------------------------------------------- models
+MODELS = ["ridge", "elastic_net", "lightgbm", "random_forest"]      # one file each in src/sentimove/models/
+FEATURE_SETS = ["context", "context+content", "context+reaction", "all"]
+TUNE_FRACTION = 0.15                     # most recent share of training dates used to choose settings
+TRAIN_TICKERS = []                       # empty = all stocks; list a few for a quick smoke run
+BOOTSTRAP_SAMPLES = 2000                 # day-block resamples behind every confidence range
