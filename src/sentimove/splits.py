@@ -24,3 +24,11 @@ def walk_forward(table: pd.DataFrame, test_years: list[int]):
         train = table.index[start < first - pd.Timedelta(days=1)]
         test = table.index[(start >= first) & (start < last)]
         yield year, train, test
+
+
+def holdout_split(table: pd.DataFrame, holdout_start: str):
+    """Train on everything before the holdout (minus a one-day purge), test on the holdout.
+    Yields one (label, train_index, test_index) so it can stand in for `walk_forward`."""
+    first = pd.Timestamp(holdout_start, tz=ET)
+    start = table["clock_start"]
+    yield "holdout", table.index[start < first - pd.Timedelta(days=1)], table.index[start >= first]

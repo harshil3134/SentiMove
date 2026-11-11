@@ -5,7 +5,7 @@ from sentimove.evaluate import direction_scores, size_scores
 from sentimove.features import CONTENT, CONTEXT, REACTION, SEQUENCE_STEPS, attention, build_ticker, content, price_context, price_path, timing
 from sentimove.market_calendar import build_calendar, to_ns
 from sentimove.sentiment import score_headlines
-from sentimove.splits import development_rows, walk_forward
+from sentimove.splits import development_rows, holdout_split, walk_forward
 from sentimove.targets import regular_bars
 
 ET = "America/New_York"
@@ -129,6 +129,8 @@ def test_walk_forward_trains_only_on_the_past_and_skips_a_day():
     splits = {year: (list(tr), list(te)) for year, tr, te in walk_forward(dev, [2022, 2023])}
     assert splits[2022] == ([0], [2, 3])                 # 31 Dec is purged
     assert splits[2023] == ([0, 1, 2, 3], [4])
+    (label, train, test), = holdout_split(table, "2024-01-01")
+    assert label == "holdout" and list(train) == [0, 1, 2, 3, 4] and list(test) == [5]
 
 
 def test_scores():
