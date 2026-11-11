@@ -39,7 +39,9 @@ def _one_ticker(client: AlpacaClient, ticker: str, chunks, want_news: bool) -> d
         if want_news:
             news_path = config.NEWS_DIR / f"{ticker}.parquet"
             if not news_path.exists():
-                news = pd.concat([client.news([ticker], lo, hi) for lo, hi in chunks], ignore_index=True)
+                names = [ticker, *config.FORMER_SYMBOLS.get(ticker, [])]
+                news = pd.concat([client.news([name], lo, hi) for name in names for lo, hi in chunks], ignore_index=True)
+                news = news.sort_values("created_at")
                 news_path.parent.mkdir(parents=True, exist_ok=True)
                 news.drop_duplicates("id").to_parquet(news_path, index=False)
             news = pd.read_parquet(news_path, columns=["created_at"])

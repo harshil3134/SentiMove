@@ -8,7 +8,7 @@ CACHE_DIR = DATA_DIR / "alpaca"          # downloaded news and bars, one parquet
 OUTPUT_DIR = ROOT / "outputs"
 
 # Which stages main.py runs, in order. Stages are added here as they are built.
-STAGES = ["download"]              # available: test_pull, download
+STAGES = ["events"]                # available: test_pull, download, events
 
 # ---------------------------------------------------------------- Alpaca
 ALPACA_DATA_URL = "https://data.alpaca.markets"
@@ -33,8 +33,12 @@ UNIVERSE_RANKING = DATA_DIR / "external" / "fnspid_universe.csv"   # tickers ran
 INCLUDE_TICKERS = ["AMZN", "META", "NFLX", "BAC", "UNH", "HD"]
 # RSP is an ETF; AI changed company; PXD and HES were acquired before the study ends.
 EXCLUDE_TICKERS = ["RSP", "AI", "PXD", "HES"]
+# Stocks that traded under another symbol for part of the study; news under the old symbol is fetched too.
+FORMER_SYMBOLS = {"META": ["FB"], "BKNG": ["PCLN"]}
 NEWS_DIR = DATA_DIR / "news"             # one parquet per ticker
 BARS_DIR = DATA_DIR / "bars"             # one parquet per ticker
 EVENT_MERGE_MINUTES = 30                 # articles on one stock this close together are one event
 ROUNDUP_MAX_SYMBOLS = 5                  # articles tagging more stocks than this are dropped
 MAIN_WINDOW_MINUTES = 60
+EVENTS_PATH = DATA_DIR / "processed" / "events.parquet"   # one row per news event or control
+SEED = 7

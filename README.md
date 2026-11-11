@@ -41,7 +41,8 @@ which price feed) before anything large is downloaded.
 ## Status
 
 - [x] Alpaca client (paged, rate-limited, cached) and the test pull
-- [ ] Full download, events and targets
+- [x] Full download: 100 stocks plus SPY, 2016–2025, news with exact times and 5-minute bars
+- [x] Events and targets: clock-start rules, round-up filter, merging, control rows
 - [ ] Features and baselines
 - [ ] Linear, tree and neural models
 - [ ] Report
