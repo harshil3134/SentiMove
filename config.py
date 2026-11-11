@@ -8,7 +8,7 @@ CACHE_DIR = DATA_DIR / "alpaca"          # downloaded news and bars, one parquet
 OUTPUT_DIR = ROOT / "outputs"
 
 # Which stages main.py runs, in order. Stages are added here as they are built.
-STAGES = ["events"]                # available: test_pull, download, events
+STAGES = ["features", "baselines"]  # available: test_pull, download, events, features, baselines
 
 # ---------------------------------------------------------------- Alpaca
 ALPACA_DATA_URL = "https://data.alpaca.markets"
@@ -42,3 +42,6 @@ ROUNDUP_MAX_SYMBOLS = 5                  # articles tagging more stocks than thi
 MAIN_WINDOW_MINUTES = 60
 EVENTS_PATH = DATA_DIR / "processed" / "events.parquet"   # one row per news event or control
 SEED = 7
+FEATURES_PATH = DATA_DIR / "processed" / "features.parquet"   # events plus everything known at the clock start
+LM_DICTIONARY = DATA_DIR / "external" / "Loughran-McDonald_MasterDictionary_1993-2025.csv"
+TEST_YEARS = [2020, 2021, 2022, 2023]    # walk-forward: train on all earlier years, test on this one

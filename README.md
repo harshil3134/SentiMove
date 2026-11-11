@@ -43,7 +43,7 @@ which price feed) before anything large is downloaded.
 - [x] Alpaca client (paged, rate-limited, cached) and the test pull
 - [x] Full download: 100 stocks plus SPY, 2016–2025, news with exact times and 5-minute bars
 - [x] Events and targets: clock-start rules, round-up filter, merging, control rows
-- [ ] Features and baselines
+- [x] Features (context vs news content) and naive baselines, walk-forward 2020–2023
 - [ ] Linear, tree and neural models
 - [ ] Report
 

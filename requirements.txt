@@ -3,5 +3,8 @@ python-dotenv
 pandas
 pyarrow
 pytest
+numpy
+scikit-learn
+vaderSentiment
 # added as the later stages are built:
-# numpy scikit-learn lightgbm vaderSentiment matplotlib torch
+# lightgbm matplotlib torch
