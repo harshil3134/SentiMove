@@ -1,0 +1,52 @@
+# SentiMove
+
+How do stocks react to news, measured from the minute the news comes out?
+
+News during trading hours can spike a stock and then fade by the close; news after hours shows up
+the next morning. This project uses timed news and intraday prices from Alpaca to test whether what
+a headline says helps predict the **direction** and the **size** of the move that follows.
+
+## Design in short
+
+- **One row = one news event** (stock, time). Articles on the same stock within 30 minutes are merged.
+- **The clock starts** at the next 5-minute bar for news during trading hours, and at the next open
+  for news before the open, after the close, or on a weekend.
+- **Targets:** direction and size of the next 60-minute move (minus the market), plus the peak,
+  the fade back from the peak, and the overnight gap.
+- **Models:** two per family — ridge and elastic net; LightGBM and random forest; an MLP and a GRU.
+  Each is trained on "context only" and on "context + news content".
+- **Testing:** walk-forward in time, a final holdout touched once, naive baselines, confidence
+  ranges from resampling whole days, and a correction for running many comparisons.
+
+## Setup
+
+```bash
+python3 -m venv venv && source venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env        # then paste your Alpaca API key and secret into .env
+```
+
+## Run
+
+All settings are variables at the top of `config.py`. There are no command-line arguments.
+
+```bash
+python main.py
+pytest
+```
+
+The first stage, `test_pull`, checks what the Alpaca account really returns (old news, old bars,
+which price feed) before anything large is downloaded.
+
+## Status
+
+- [x] Alpaca client (paged, rate-limited, cached) and the test pull
+- [ ] Full download, events and targets
+- [ ] Features and baselines
+- [ ] Linear, tree and neural models
+- [ ] Report
+
+## Credits
+
+The evaluation approach (block bootstrap, Holm correction, leakage tests) follows the NewsGate
+course project by Vyom Shah, Harshil Patel and Harmit Patel. Not investment advice.

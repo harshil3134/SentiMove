@@ -1,0 +1,33 @@
+"""All settings live here. Edit the values, then run `python main.py` (no command-line arguments)."""
+
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+DATA_DIR = ROOT / "data"
+CACHE_DIR = DATA_DIR / "alpaca"          # downloaded news and bars, one parquet per request
+OUTPUT_DIR = ROOT / "outputs"
+
+# Which stages main.py runs, in order. Stages are added here as they are built.
+STAGES = ["test_pull"]
+
+# ---------------------------------------------------------------- Alpaca
+ALPACA_DATA_URL = "https://data.alpaca.markets"
+CALLS_PER_MINUTE = 180                   # free plan allows 200; stay a little under
+BAR_TIMEFRAME = "5Min"
+BAR_ADJUSTMENT = "split"                 # so a stock split is not read as a crash
+BAR_FEED = "sip"                         # "sip" = all exchanges, "iex" = one exchange (free without a subscription)
+
+# ---------------------------------------------------------------- test pull (go / no-go check)
+TEST_TICKERS = ["AAPL", "TSLA", "NKE", "MU", "SPY"]
+TEST_MONTHS = [("2018-03-01", "2018-03-31"), ("2024-03-01", "2024-03-31")]
+TEST_FEEDS = ["sip", "iex"]
+
+# ---------------------------------------------------------------- study design (used by later stages)
+STUDY_START = "2016-01-01"
+STUDY_END = "2025-12-31"
+HOLDOUT_START = "2024-01-01"             # never looked at until the design is frozen
+N_TICKERS = 100
+MARKET_SYMBOL = "SPY"
+EVENT_MERGE_MINUTES = 30                 # articles on one stock this close together are one event
+ROUNDUP_MAX_SYMBOLS = 5                  # articles tagging more stocks than this are dropped
+MAIN_WINDOW_MINUTES = 60
