@@ -1,0 +1,25 @@
+year,model,features,task,strength,n_estimators,num_leaves,min_samples_leaf,layers,norm,residual,dropout,weight_decay,memory,hidden
+holdout,ridge,context,direction,1000.0,,,,,,,,,,
+holdout,ridge,context,size,1000.0,,,,,,,,,,
+holdout,ridge,context+content,direction,1000.0,,,,,,,,,,
+holdout,ridge,context+content,size,1000.0,,,,,,,,,,
+holdout,elastic_net,context,direction,0.02,,,,,,,,,,
+holdout,elastic_net,context,size,0.005,,,,,,,,,,
+holdout,elastic_net,context+content,direction,0.02,,,,,,,,,,
+holdout,elastic_net,context+content,size,0.005,,,,,,,,,,
+holdout,lightgbm,context,direction,,400.0,15.0,,,,,,,,
+holdout,lightgbm,context,size,,400.0,15.0,,,,,,,,
+holdout,lightgbm,context+content,direction,,400.0,15.0,,,,,,,,
+holdout,lightgbm,context+content,size,,400.0,15.0,,,,,,,,
+holdout,random_forest,context,direction,,,,50.0,,,,,,,
+holdout,random_forest,context,size,,,,50.0,,,,,,,
+holdout,random_forest,context+content,direction,,,,50.0,,,,,,,
+holdout,random_forest,context+content,size,,,,50.0,,,,,,,
+holdout,mlp,context,direction,,,,,"[256, 128, 64]",True,False,0.4,0.001,,
+holdout,mlp,context,size,,,,,"[256, 128, 64]",True,False,0.4,0.001,,
+holdout,mlp,context+content,direction,,,,,"[256, 128, 64]",True,False,0.4,0.001,,
+holdout,mlp,context+content,size,,,,,"[256, 128, 64]",True,False,0.4,0.001,,
+holdout,gru,context,direction,,,,,,,,0.2,,16.0,32.0
+holdout,gru,context,size,,,,,,,,0.2,,16.0,32.0
+holdout,gru,context+content,direction,,,,,,,,0.2,,16.0,32.0
+holdout,gru,context+content,size,,,,,,,,0.2,,16.0,32.0

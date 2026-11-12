@@ -26,3 +26,7 @@ outputs/overnight/*
 
 # local assistant context
 CLAUDE.md
+!outputs/holdout_overnight/
+outputs/holdout_overnight/*
+!outputs/holdout_overnight/*.csv
+!outputs/holdout_overnight/DONE

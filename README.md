@@ -81,12 +81,16 @@ For news published outside trading hours (48,742 events in 2016–2023), predict
 its last price at publication to the next open, minus the market's move over the same window.
 Set `STUDY = "overnight"` in `config.py`; results go to `outputs/overnight/`.
 
-| Walk-forward 2020–2023 | Context only | Context + news content |
+| LightGBM | Context only | Context + news content |
 |---|---|---|
-| Direction, best AUROC (LightGBM) | 0.551 | 0.577 |
-| Size of move, best error (LightGBM; baseline 0.5590) | 0.5389 | 0.5197 |
+| Direction AUROC, walk-forward 2020–2023 | 0.551 | 0.577 |
+| Direction AUROC, holdout 2024–2025 | 0.552 | 0.559 |
+| Size error, walk-forward (baseline 0.5590) | 0.5389 | 0.5197 |
+| Size error, holdout (baseline 0.5727) | 0.5511 | 0.5286 |
 
-Here what the news says does help: it adds real skill for direction in three of six models and for size
-in all six. Two traps were found and fixed on the way: overnight events merged articles published hours
-after the prediction time, and a stock's stale after-hours price made its catch-up with the market at
-the open look predictable. The holdout has not been run for this study.
+Size: what the news says helps in all six models, in development and in the holdout (2.7–5.2% less
+error in the holdout). Direction: four models beat the coin flip in the holdout, but the extra
+direction skill from news content seen in development did **not** hold up (no model's gain is
+significant in the holdout). Two traps were found and fixed on the way: overnight events merged articles
+published hours after the prediction time, and a stock's stale after-hours price made its catch-up
+with the market at the open look predictable. Holdout results: `outputs/holdout_overnight/` (run once).
