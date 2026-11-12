@@ -1,0 +1,7 @@
+model,direction dev,direction holdout,size dev,size holdout
+ridge,-0.07,-0.02,1.2 (real),3.49 (real)
+elastic_net,0.65 (real),-0.06,3.07 (real),3.49 (real)
+lightgbm,0.7 (real),0.09,3.67 (real),4.09 (real)
+random_forest,0.7 (real),0.0,2.34 (real),2.96 (real)
+mlp,0.35,-0.1,3.16 (real),5.18 (real)
+gru,0.28,-0.1,1.73 (real),2.7 (real)

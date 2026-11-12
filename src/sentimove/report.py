@@ -285,6 +285,9 @@ def run() -> None:
                         ("feature_importance", gain.sort_values(ascending=False).round(2).rename("share_of_gain_%").to_frame())]:
         frame.to_csv(out / f"{name}.csv")
 
+    from sentimove.report_overnight import section
+    overnight = section(out)
+
     best_err = mean.loc[("size", *BEST), "mae"]
     best_auc = mean.loc["direction"]["auroc"].drop(index=["coin_flip", "last_30min_sign"], level=0, errors="ignore").max()
     n_events = pred.drop_duplicates("row").shape[0]
@@ -294,7 +297,8 @@ Question: when news about a stock comes out, can we predict which way the stock 
 
 Data: Benzinga news with exact times and 5-minute prices from Alpaca, 100 heavily traded US stocks.
 Scores below are for {n_events:,} news events in the test years {config.TEST_YEARS[0]}–{config.TEST_YEARS[-1]}; each year is
-predicted by models trained only on earlier years. The years from {config.HOLDOUT_START[:4]} on are a holdout that has not been used.
+predicted by models trained only on earlier years. The years from {config.HOLDOUT_START[:4]} on are a holdout, kept out of
+sections 1–8 (its one-time results: `outputs/holdout/`; section 9 shows the overnight study's holdout).
 
 ## Headline numbers
 
@@ -376,6 +380,7 @@ By headline type (an event can have several types):
 
 ![]({figures['importance']})
 
+{overnight}
 ## Limits
 
 - Results are for 100 heavily traded stocks; thinly traded stocks may behave differently.

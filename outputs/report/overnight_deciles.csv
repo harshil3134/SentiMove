@@ -1,0 +1,3 @@
+period,events,"beat market, most bearish 10%","beat market, all events","beat market, most bullish 10%"
+development,28494,0.366,0.504,0.62
+holdout,16000,0.373,0.489,0.584

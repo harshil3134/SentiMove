@@ -4,7 +4,8 @@ Question: when news about a stock comes out, can we predict which way the stock 
 
 Data: Benzinga news with exact times and 5-minute prices from Alpaca, 100 heavily traded US stocks.
 Scores below are for 71,033 news events in the test years 2020–2023; each year is
-predicted by models trained only on earlier years. The years from 2024 on are a holdout that has not been used.
+predicted by models trained only on earlier years. The years from 2024 on are a holdout, kept out of
+sections 1–8 (its one-time results: `outputs/holdout/`; section 9 shows the overnight study's holdout).
 
 ## Headline numbers
 
@@ -152,6 +153,104 @@ By headline type (an event can have several types):
 ## 8. What the model uses
 
 ![](fig7_feature_importance.png)
+
+## 9. Second study: overnight news, publication to the next open
+
+For news published outside trading hours (before the open, after the close, weekends), predict the stock's move
+from its last price at publication to the next open, minus the market's move over the same window. Features stop
+at publication: context, plus the content of only the articles already published by then (`p_` columns). There is
+no reaction group, because nothing can trade on the open before it happens.
+Events: 28,494 in the development test years 2020–2023, and 16,000 in the holdout
+(2024–2025), which was run once after the design was fixed.
+
+**In short:** what the news says helps predict **how big** the move to the open is, in development and in the holdout.
+It does **not** reliably help with **which way**: the extra direction skill from news content seen in development
+did not hold up in the holdout. The models still beat the coin flip on direction, mostly using price context.
+
+### Direction
+
+![](fig8_overnight_direction.png)
+
+| model | AUROC dev, context only | AUROC dev, + news content | AUROC holdout, context only | AUROC holdout, + news content |
+|---|---|---|---|---|
+| ridge | 0.5251 | 0.5584 | 0.516 | 0.5313 |
+| elastic_net | 0.525 | 0.5619 | 0.5162 | 0.5317 |
+| lightgbm | 0.5505 | 0.5774 | 0.552 | 0.5593 |
+| random_forest | 0.5524 | 0.5766 | 0.5506 | 0.552 |
+| mlp | 0.5433 | 0.5633 | 0.5492 | 0.5469 |
+| gru | 0.5564 | 0.5749 | 0.5544 | 0.5541 |
+
+How often the stock beat the market by the open, sorted by LightGBM's forecast (with news content):
+
+| period | events | beat market, most bearish 10% | beat market, all events | beat market, most bullish 10% |
+|---|---|---|---|---|
+| development | 28,494 | 0.366 | 0.504 | 0.62 |
+| holdout | 16,000 | 0.373 | 0.489 | 0.584 |
+
+### Size of the move
+
+![](fig9_overnight_size.png)
+
+Average error in percentage points (baseline: 0.5590 in development, 0.5727 in the holdout).
+LightGBM with news content: 0.5197 and 0.5286, i.e. 7.0% and
+7.7% below the baseline.
+
+| model | error dev, context only | error dev, + news content | error holdout, context only | error holdout, + news content |
+|---|---|---|---|---|
+| ridge | 0.5639 | 0.5586 | 0.5855 | 0.5651 |
+| elastic_net | 0.5645 | 0.5473 | 0.5859 | 0.5654 |
+| lightgbm | 0.5389 | 0.5197 | 0.5511 | 0.5286 |
+| random_forest | 0.5476 | 0.5353 | 0.5622 | 0.5456 |
+| mlp | 0.5453 | 0.5284 | 0.5637 | 0.5345 |
+| gru | 0.5369 | 0.528 | 0.5503 | 0.5354 |
+
+### What news content adds, given context
+
+Share of error removed, in % (log loss for direction, average error for size). "(real)" = significant after the
+Holm correction (day-block bootstrap, 2,000 resamples).
+
+| model | direction dev | direction holdout | size dev | size holdout |
+|---|---|---|---|---|
+| ridge | -0.07 | -0.02 | 1.2 (real) | 3.49 (real) |
+| elastic_net | 0.65 (real) | -0.06 | 3.07 (real) | 3.49 (real) |
+| lightgbm | 0.7 (real) | 0.09 | 3.67 (real) | 4.09 (real) |
+| random_forest | 0.7 (real) | 0.0 | 2.34 (real) | 2.96 (real) |
+| mlp | 0.35 | -0.1 | 3.16 (real) | 5.18 (real) |
+| gru | 0.28 | -0.1 | 1.73 (real) | 2.7 (real) |
+
+### Holdout by session (LightGBM)
+
+| session | AUROC, context only | AUROC, + news content | events | size error | baseline error |
+|---|---|---|---|---|---|
+| after the close | 0.536 | 0.53 | 7,621 | 0.6252 | 0.6842 |
+| before the open | 0.565 | 0.582 | 8,379 | 0.4415 | 0.4721 |
+
+### What the model uses
+
+![](fig10_overnight_feature_importance.png)
+
+For size, whether an earnings article is already out (`p_is_earnings`) is the single strongest input: earnings
+news is followed by much bigger moves to the open (development median 1.08% after the close and 0.77% before the
+open, against 0.36% and 0.32% for other news). For direction, price context dominates
+(`since_prev_close`: the move between the close and publication tends to partly reverse by the open).
+
+### Two traps found and fixed during development
+
+1. **Later headlines leaked in.** All articles between a close and the next open share one clock start, so they were
+   merged into one event; 40% of overnight events contained articles published after the prediction time (median 6.4
+   hours later). The first run gave an AUROC of 0.63. Fix: the `p_` content features use only articles already out.
+2. **Stale prices looked like a signal.** A stock with no after-hours trade keeps its 16:00 price while the market
+   moves; at the open it catches up, which looked predictable (context-only AUROC 0.60). Fix: the market's move is
+   measured from the stock's last trade, not from publication. Context-only AUROC fell to 0.55.
+
+### Limits of this study
+
+- The remaining context skill comes mostly from a reversal of the move before the article, likely thin
+  after-hours and pre-market prices snapping back.
+- The move happens largely in thin after-hours and pre-market trading with wide spreads: this shows the news is
+  informative about the opening price, not that it could be traded profitably.
+- The development direction gain from content (0.6–0.7% of log loss, three models) was most likely too optimistic,
+  which is what the holdout is for.
 
 ## Limits
 
