@@ -67,8 +67,10 @@ def compare_all(predictions: pd.DataFrame, samples: int, seed: int) -> pd.DataFr
                   for key, part in by_task.groupby(["model", "features"])}
         days = by_task.drop_duplicates("row").set_index("row")["clock_start"].dt.normalize()
         models = [m for m in by_task["model"].unique() if (m, "context") in losses]
-        pairs = [(m, "vs baseline", (m, "all"), (REFERENCE[task], "none")) for m in models]
-        pairs += [(m, name, (m, new), (m, old)) for m in models for name, new, old in COMPARISONS]
+        richest = lambda m: next(f for f in ("all", "context+content", "context+reaction", "context") if (m, f) in losses)
+        pairs = [(m, "vs baseline", (m, richest(m)), (REFERENCE[task], "none")) for m in models]
+        pairs += [(m, name, (m, new), (m, old)) for m in models for name, new, old in COMPARISONS
+                  if (m, new) in losses and (m, old) in losses]
         for model, name, candidate, reference in pairs:
             gain = (losses[reference] - losses[candidate]).to_numpy()
             result = day_block_bootstrap(gain, days.loc[losses[candidate].index].to_numpy(), samples, seed)
@@ -82,7 +84,8 @@ def compare_all(predictions: pd.DataFrame, samples: int, seed: int) -> pd.DataFr
 
 
 def run() -> pd.DataFrame:
-    out = config.OUTPUT_DIR / "models"
+    from sentimove.train import STUDIES
+    out = config.OUTPUT_DIR / STUDIES[config.STUDY]["out"]
     predictions = pd.read_parquet(out / "predictions.parquet")
     table = compare_all(predictions, config.BOOTSTRAP_SAMPLES, config.SEED)
     table.to_csv(out / "comparisons.csv", index=False)

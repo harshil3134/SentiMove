@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 
 from sentimove.evaluate import direction_scores, size_scores
-from sentimove.features import CONTENT, CONTEXT, REACTION, SEQUENCE_STEPS, attention, build_ticker, content, price_context, price_path, timing
+from sentimove.features import CONTENT, CONTENT_AT_P, CONTEXT, REACTION, SEQUENCE_STEPS, content_at_publication, attention, build_ticker, content, price_context, price_path, timing
 from sentimove.market_calendar import build_calendar, to_ns
 from sentimove.sentiment import score_headlines
 from sentimove.splits import development_rows, holdout_split, walk_forward
@@ -116,7 +116,7 @@ def test_build_ticker_has_every_feature_once():
     rows = pd.DataFrame({"ticker": "XYZ", "event_time": [et("2023-02-08 10:57")], "clock_start": [et("2023-02-08 11:00")],
                          "session": ["regular"], "article_ids": [[1]], "n_followups": 0, "n_articles": 1, "is_control": False, "ret_60": [0.1]})
     table = build_ticker(rows, news, bars, spy, cal, LM)
-    assert table.columns.is_unique and set(CONTEXT + CONTENT + REACTION) <= set(table.columns)
+    assert table.columns.is_unique and set(CONTEXT + CONTENT + CONTENT_AT_P + REACTION) <= set(table.columns)
     assert table["minutes_since_open"].iloc[0] == 90 and table["news_1h"].iloc[0] == 0   # its own article is not "earlier"
     assert np.isclose(table["delay_hours"].iloc[0], 0.05)
 
@@ -183,3 +183,42 @@ def test_price_path_stops_at_publication():
     changed.loc[changed["t"] >= et("2023-02-08 10:55"), ["c", "v"]] *= 7
     pd.testing.assert_frame_equal(base, price_path(known, changed, regular_bars(changed, cal), cal))
     assert base[older].iloc[0] != base[newest].iloc[0]
+
+
+def test_overnight_target_measures_the_market_over_the_stock_window():
+    """The stock last traded at 16:25; news at 19:00; clock at the next 9:30 open. The market's move
+    must be measured from 16:30 (when the stock's last price was set), not from 19:00."""
+    from sentimove.features import overnight_target
+    bars, spy = make_bars(), make_bars("SPY", seed=1)
+    cal = build_calendar(spy)
+    bars = bars[~((bars["t"] > et("2023-02-08 16:25")) & (bars["t"] < et("2023-02-09 09:00")))]   # no stock trades after 16:25
+    start, known = to_ns(pd.Series([et("2023-02-09 09:30")])), to_ns(pd.Series([et("2023-02-08 19:00")]))
+    out = overnight_target(start, known, bars, regular_bars(bars, cal), spy, regular_bars(spy, cal)).iloc[0]
+    close = lambda frame, when: frame.loc[frame["t"] == et(when), "c"].iloc[0]
+    opened = lambda frame: frame.loc[frame["t"] == et("2023-02-09 09:30"), "o"].iloc[0]
+    assert np.isclose(out["stale_hours"], 2.5)
+    assert np.isclose(out["to_open"], (opened(bars) / close(bars, "2023-02-08 16:25") - 1) * 100)
+    assert np.isclose(out["to_open_mkt"], (opened(spy) / close(spy, "2023-02-08 16:25") - 1) * 100)
+    assert np.isclose(out["excess_to_open"], out["to_open"] - out["to_open_mkt"])
+    assert not {"to_open", "to_open_mkt", "excess_to_open", "stale_hours"} & set(CONTEXT + CONTENT + CONTENT_AT_P + REACTION)
+
+
+def test_content_at_publication_ignores_later_articles():
+    """Overnight event: article 1 at 16:30, article 2 at 08:00 next day; both start the clock at 9:30.
+    At P (16:30) only article 1 is known."""
+    news = pd.DataFrame({"id": [1, 2], "created_at": [et("2023-02-08 16:30"), et("2023-02-09 08:00")],
+                         "headline": ["Acme Strong Gains", "Acme Shares Are Trading Higher Premarket"], "summary": ["", ""],
+                         "author": ["Jo", "Jo"], "symbols": [["XYZ"], ["XYZ"]]})
+    rows = pd.DataFrame({"article_ids": [[1, 2]], "n_articles": [2], "event_time": [et("2023-02-08 16:30")],
+                         "clock_start": [et("2023-02-09 09:30")]})
+    full, at_p = content(rows, news, LM), content_at_publication(rows, news, LM)
+    assert list(at_p.columns) == CONTENT_AT_P
+    assert at_p["p_n_articles"].iloc[0] == 1 and at_p["p_is_reactive"].iloc[0] == 0
+    assert full["is_reactive"].iloc[0] == 0.5                              # the clock-start view does see article 2
+
+
+def test_overnight_study_uses_content_known_at_publication():
+    from sentimove.train import feature_columns
+    overnight = feature_columns("overnight", "context+content")
+    assert set(CONTENT_AT_P) <= set(overnight) and not set(CONTENT) & set(overnight) and not set(REACTION) & set(overnight)
+    assert feature_columns("intraday", "all") == CONTEXT + CONTENT + REACTION

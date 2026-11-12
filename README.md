@@ -74,3 +74,19 @@ run on the untouched 2024–2025 holdout (43,733 news events).
 - The size of the move is predictable; most of that comes from timing and volatility, some from the first
   price reaction, and a little from what the news says.
 - Stocks give back about 40% of their intraday peak by the close, with or without news.
+
+## Second study: overnight news, publication to the next open
+
+For news published outside trading hours (48,742 events in 2016–2023), predict the stock's move from
+its last price at publication to the next open, minus the market's move over the same window.
+Set `STUDY = "overnight"` in `config.py`; results go to `outputs/overnight/`.
+
+| Walk-forward 2020–2023 | Context only | Context + news content |
+|---|---|---|
+| Direction, best AUROC (LightGBM) | 0.551 | 0.577 |
+| Size of move, best error (LightGBM; baseline 0.5590) | 0.5389 | 0.5197 |
+
+Here what the news says does help: it adds real skill for direction in three of six models and for size
+in all six. Two traps were found and fixed on the way: overnight events merged articles published hours
+after the prediction time, and a stock's stale after-hours price made its catch-up with the market at
+the open look predictable. The holdout has not been run for this study.

@@ -20,6 +20,9 @@ outputs/models/*
 outputs/holdout/*
 !outputs/holdout/*.csv
 !outputs/holdout/DONE
+!outputs/overnight/
+outputs/overnight/*
+!outputs/overnight/*.csv
 
 # local assistant context
 CLAUDE.md

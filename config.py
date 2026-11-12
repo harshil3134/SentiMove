@@ -51,6 +51,10 @@ FINBERT_PATH = DATA_DIR / "processed" / "finbert.parquet"   # one row per articl
 TEST_YEARS = [2020, 2021, 2022, 2023]    # walk-forward: train on all earlier years, test on this one
 
 # ---------------------------------------------------------------- models
+# Which question train / compare / holdout work on:
+#   "intraday"  = the 60 minutes after the clock start, all news         -> outputs/models
+#   "overnight" = news outside trading hours, publication -> next open   -> outputs/overnight
+STUDY = "intraday"
 MODELS = ["ridge", "elastic_net", "lightgbm", "random_forest", "mlp", "gru"]      # one file each in src/sentimove/models/
 FEATURE_SETS = ["context", "context+content", "context+reaction", "all"]
 TUNE_FRACTION = 0.15                     # most recent share of training dates used to choose settings

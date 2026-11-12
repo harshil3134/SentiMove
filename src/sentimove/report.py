@@ -239,7 +239,7 @@ def run() -> None:
     # 7. Which features the best model leans on
     from sentimove.models import load
     from sentimove.train import load_rows
-    train = load_rows(config.TRAIN_TICKERS)
+    train = load_rows("intraday", config.TRAIN_TICKERS)
     train = train[train["clock_start"] < pd.Timestamp(f"{max(config.TEST_YEARS)}-01-01", tz="UTC")]
     columns = CONTEXT + CONTENT + REACTION
     lgbm = load("lightgbm").make("size", {"n_estimators": 400, "num_leaves": 15}, config.SEED).fit(train[columns], train["magnitude"])

@@ -158,3 +158,32 @@ def test_every_mlp_setting_trains(setting):
     model = module.make("direction", module.GRID[setting], 0).fit(rows[["signal", "noise"]].iloc[:700], rows["direction"].iloc[:700])
     out = predict(model, "direction", rows[["signal", "noise"]].iloc[700:])
     assert ((out > 0.5) == (rows["direction"].iloc[700:] == 1)).mean() > 0.75
+
+
+def test_overnight_study_rows_and_target(tmp_path, monkeypatch):
+    import config
+    from sentimove.train import load_rows, study_feature_sets
+    table = pd.DataFrame({
+        "clock_start": pd.to_datetime(["2022-03-01 14:30", "2022-03-01 16:00", "2022-03-02 14:30", "2022-03-02 14:30", "2025-01-03 14:30"], utc=True),
+        "session": ["pre", "regular", "after", "after", "pre"], "is_control": [False, False, False, True, False],
+        "ticker": "XYZ", "excess_60": [0.1, 0.2, -0.3, 0.4, 0.5], "excess_to_open": [-1.5, 0.7, 2.0, 3.0, 1.0]})
+    path = tmp_path / "features.parquet"
+    table.to_parquet(path)
+    monkeypatch.setattr(config, "FEATURES_PATH", path)
+    rows = load_rows("overnight")
+    assert rows["session"].tolist() == ["pre", "after"]                      # no trading-hours news, no controls, no holdout
+    assert rows["direction"].tolist() == [0.0, 1.0] and rows["magnitude"].tolist() == [1.5, 2.0]
+    assert load_rows("intraday")["direction"].tolist() == [1.0, 1.0, 0.0]
+    assert study_feature_sets("overnight") == ["context", "context+content"]  # no reaction features: they are the target
+
+
+def test_compare_all_with_two_feature_sets():
+    rng = np.random.default_rng(4)
+    n = 2000
+    base = pd.DataFrame({"row": np.arange(n), "clock_start": pd.Timestamp("2022-01-03", tz="UTC") + pd.to_timedelta(np.arange(n) // 10, unit="D"),
+                         "direction": rng.integers(0, 2, n).astype(float), "magnitude": rng.exponential(0.4, n), "year": 2022})
+    parts = [base.assign(task="direction", model=m, features=f, predicted=np.clip(0.5 + k * (base["direction"] - 0.5), 0.01, 0.99))
+             for m, f, k in [("coin_flip", "none", 0.0), ("m", "context", 0.0), ("m", "context+content", 0.3)]]
+    table = compare_all(pd.concat(parts), samples=300, seed=0)
+    assert set(table["comparison"]) == {"vs baseline", "content, given context"}
+    assert table.set_index("comparison").loc["content, given context", "real"]

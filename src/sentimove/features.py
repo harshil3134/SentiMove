@@ -10,6 +10,8 @@ at P into three groups:
 CONTEXT -> + CONTENT answers "does what the news says help, given the situation?".
 + REACTION answers "once the first reaction is visible, does the content still add anything?".
 A bar counts as known at a moment only if it has fully closed by then (bar start + 5 min <= moment).
+
+Target columns written here (never features): see `overnight_target`.
 Control rows carry a pretend P (see events.pick_controls).
 """
 
@@ -37,6 +39,10 @@ CONTEXT = [
     "mkt_pre_ret_30", "mkt_since_prev_close",
 ]
 REACTION = ["react_ret", "react_mkt", "react_volume"]
+# CONTENT uses every article published up to the clock start. CONTENT_AT_P uses only the articles
+# already published at P. They differ for news outside trading hours, where every article between
+# the close and the next open shares one clock start: a study that predicts from P (overnight) must
+# use CONTENT_AT_P, or it would read later headlines that describe the move it is predicting.
 # The price path before the news, for the GRU: the last 12 bars closed by publication, oldest first,
 # each as (return over that bar in %, volume relative to a normal bar).
 N_STEPS = 12
@@ -48,6 +54,7 @@ CONTENT = [
     "fb_sum_tone", "sum_vader", "sum_lm_tone",                      # the summary; 0 when there is none (see has_summary)
     *[f"is_{name}" for name in HEADLINE_TYPES],
 ]
+CONTENT_AT_P = [f"p_{c}" for c in CONTENT]
 
 
 def _last_closed(t: np.ndarray, moment: np.ndarray) -> np.ndarray:
@@ -112,6 +119,39 @@ def price_context(start: np.ndarray, known: np.ndarray, bars: pd.DataFrame, regu
     per_bar = (cum[hi_start] - cum[hi]) / np.maximum(n_bars, 1)
     out[f"{prefix}react_volume"] = np.where(n_bars > 0, per_bar / (usual / 78), 0.0)     # 78 five-minute bars in a day
     return out
+
+
+def last_trade_time(bars: pd.DataFrame, moment: np.ndarray) -> np.ndarray:
+    """When the last price known at `moment` was set: the end of the last bar closed by then.
+    In thin after-hours trading this can be hours before `moment`."""
+    t = to_ns(bars["t"])
+    i = _last_closed(t, moment)
+    return np.where(i >= 0, t[np.clip(i, 0, None)] + BAR_NS, moment)
+
+
+def move_to_open(start: np.ndarray, since: np.ndarray, bars: pd.DataFrame, regular: pd.DataFrame) -> np.ndarray:
+    """Return (%) from the last price known at `since` to the open of the regular bar at `start`."""
+    t, c = to_ns(bars["t"]), bars["c"].to_numpy(float)
+    rt, ro = to_ns(regular["t"]), regular["o"].to_numpy(float)
+    at = np.clip(np.searchsorted(rt, start, side="left"), 0, len(rt) - 1)
+    return np.where(rt[at] == start, (ro[at] / _price_at(t, c, since) - 1) * 100, np.nan)
+
+
+def overnight_target(start: np.ndarray, known: np.ndarray, bars: pd.DataFrame, regular: pd.DataFrame,
+                     market: pd.DataFrame, market_regular: pd.DataFrame) -> pd.DataFrame:
+    """Target for the overnight study (never a feature).
+
+    to_open      the stock's move from its last price known at P to the open at S
+    to_open_mkt  the market's move over the SAME window: from when that last stock price was set
+                 (not from P) to the open. If the stock has not traded since 16:00 while the market
+                 has moved, measuring the market from P would make the stock's catch-up at the open
+                 look like a predictable news effect.
+    """
+    since = last_trade_time(bars, known)
+    own = move_to_open(start, known, bars, regular)
+    mkt = move_to_open(start, since, market, market_regular)
+    return pd.DataFrame({"to_open": own, "to_open_mkt": mkt, "excess_to_open": own - mkt,
+                         "stale_hours": (known - since) / (60 * MIN)})
 
 
 def price_path(known: np.ndarray, bars: pd.DataFrame, regular: pd.DataFrame, calendar: pd.DataFrame) -> pd.DataFrame:
@@ -200,6 +240,17 @@ def content(rows: pd.DataFrame, news: pd.DataFrame, lm_words: dict, finbert: pd.
     return out
 
 
+def content_at_publication(rows: pd.DataFrame, news: pd.DataFrame, lm_words: dict, finbert: pd.DataFrame | None = None) -> pd.DataFrame:
+    """Like `content`, but built only from the articles already published at P (columns `p_*`)."""
+    created = dict(zip(news["id"].to_numpy(), to_ns(news["created_at"])))
+    never = np.iinfo("int64").max
+    ids = [[i for i in group if created.get(i, never) <= p] for group, p in zip(rows["article_ids"], published_at(rows))]
+    known = rows.assign(article_ids=ids, n_articles=[len(group) for group in ids])
+    out = content(known, news, lm_words, finbert)
+    out.insert(0, "n_articles", known["n_articles"].to_numpy(float))
+    return out[CONTENT].add_prefix("p_")
+
+
 def build_ticker(rows: pd.DataFrame, news: pd.DataFrame, bars: pd.DataFrame, market: pd.DataFrame,
                  calendar: pd.DataFrame, lm_words: dict, finbert: pd.DataFrame | None = None) -> pd.DataFrame:
     rows = rows.reset_index(drop=True)
@@ -210,7 +261,9 @@ def build_ticker(rows: pd.DataFrame, news: pd.DataFrame, bars: pd.DataFrame, mar
     mkt = mkt[["mkt_pre_ret_30", "mkt_since_prev_close", "mkt_react_ret"]].rename(columns={"mkt_react_ret": "react_mkt"})
     regular = regular_bars(bars, calendar)
     parts = [rows, timing(rows, calendar), attention(known, to_ns(news["created_at"])), own, mkt,
-             content(rows, news, lm_words, finbert), price_path(known, bars, regular, calendar)]
+             content(rows, news, lm_words, finbert), content_at_publication(rows, news, lm_words, finbert),
+             price_path(known, bars, regular, calendar),
+             overnight_target(start, known, bars, regular, market, regular_bars(market, calendar))]
     return pd.concat(parts, axis=1)
 
 

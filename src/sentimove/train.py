@@ -19,18 +19,40 @@ import pandas as pd
 import config
 from sentimove.baselines import direction_baselines, size_baselines
 from sentimove.evaluate import direction_scores, size_scores
-from sentimove.features import CONTENT, CONTEXT, REACTION
+from sentimove.features import CONTENT, CONTENT_AT_P, CONTEXT, REACTION
 from sentimove.models import NEURAL, load
 from sentimove.models.base import TASKS, predict
 from sentimove.splits import development_rows, holdout_split, walk_forward
 
-FEATURE_SETS = {
-    "context": CONTEXT,
-    "context+content": CONTEXT + CONTENT,
-    "context+reaction": CONTEXT + REACTION,
-    "all": CONTEXT + CONTENT + REACTION,
-}
+FEATURE_SET_NAMES = ["context", "context+content", "context+reaction", "all"]
+
+
+def feature_columns(study: str, set_name: str) -> list[str]:
+    """Columns of a feature set. "content" means the study's own content block (see STUDIES)."""
+    groups = {"context": CONTEXT, "content": STUDIES[study]["content"], "reaction": REACTION}
+    parts = ["context", "content", "reaction"] if set_name == "all" else set_name.split("+")
+    return [column for part in parts for column in groups[part]]
+
+
 TARGET_COLUMN = {"direction": "direction", "size": "magnitude"}
+
+# What is being predicted. Every study fills the same two columns, `direction` (1 = beat the market)
+# and `magnitude` (size of the move vs the market, in %), so models, scores and tests stay shared.
+STUDIES = {
+    # The 60 minutes after the clock start, for all news. Prediction made at the clock start.
+    "intraday": {"out": "models", "sessions": ("regular", "pre", "after"), "excess": "excess_60",
+                 "content": CONTENT, "feature_sets": None},  # None = config.FEATURE_SETS
+    # News outside trading hours: from the last price known at publication to the next open.
+    # Prediction made at publication, so the reaction features (publication -> clock start) are left
+    # out: they ARE most of the target.
+    # Content comes only from articles already published at that moment (CONTENT_AT_P).
+    "overnight": {"out": "overnight", "sessions": ("pre", "after"), "excess": "excess_to_open",
+                  "content": CONTENT_AT_P, "feature_sets": ["context", "context+content"]},
+}
+
+
+def study_feature_sets(study: str) -> list[str]:
+    return STUDIES[study]["feature_sets"] or list(config.FEATURE_SETS)
 
 
 def tuning_split(train: pd.DataFrame, fraction: float):
@@ -62,14 +84,18 @@ def fit_best(module, task: str, train: pd.DataFrame, columns: list[str], fractio
     return module.make(task, best, seed).fit(train[columns], train[target]), best
 
 
-def load_rows(tickers: list[str] | None = None, holdout: bool = False) -> pd.DataFrame:
-    """News events with a 60-minute target. Development years only, unless `holdout` is set."""
+def load_rows(study: str = "intraday", tickers: list[str] | None = None, holdout: bool = False) -> pd.DataFrame:
+    """News events that have this study's target. Development years only, unless `holdout` is set."""
+    spec = STUDIES[study]
     table = pd.read_parquet(config.FEATURES_PATH)
     if not holdout:
         table = development_rows(table, config.HOLDOUT_START)
-    table = table[~table["is_control"] & table["excess_60"].notna()].reset_index(drop=True)
+    keep = ~table["is_control"] & table[spec["excess"]].notna() & table["session"].isin(spec["sessions"])
+    table = table[keep].reset_index(drop=True)
     if tickers:
         table = table[table["ticker"].isin(tickers)].reset_index(drop=True)
+    table["direction"] = (table[spec["excess"]] > 0).astype(float)
+    table["magnitude"] = table[spec["excess"]].abs()
     table["row"] = table.index
     return table
 
@@ -102,12 +128,13 @@ def baseline_forecasts(table: pd.DataFrame, test_years: list[int] | None) -> pd.
     return pd.concat(parts, ignore_index=True)
 
 
-def train_models(names: list[str], test_years: list[int] | None, tickers: list[str], parts_dir: str) -> None:
+def train_models(names: list[str], test_years: list[int] | None, tickers: list[str], parts_dir: str,
+                 study: str = "intraday") -> None:
     """Train these models and save one forecast file per model in `parts_dir`.
     `test_years` = the walk-forward years, or None for the single holdout split."""
     from pathlib import Path
 
-    table = load_rows(tickers, holdout=test_years is None)
+    table = load_rows(study, tickers, holdout=test_years is None)
     began = time.time()
     for name in names:
         module = load(name)
@@ -115,8 +142,8 @@ def train_models(names: list[str], test_years: list[int] | None, tickers: list[s
         for year, train_idx, test_idx in split_plan(table, test_years):
             train, test = table.loc[train_idx], table.loc[test_idx]
             keep = test_block(test, year)
-            for set_name in config.FEATURE_SETS:
-                columns = FEATURE_SETS[set_name] + getattr(module, "EXTRA_COLUMNS", [])
+            for set_name in study_feature_sets(study):
+                columns = feature_columns(study, set_name) + getattr(module, "EXTRA_COLUMNS", [])
                 for task in TASKS:
                     model, best = fit_best(module, task, train, columns, config.TUNE_FRACTION, config.SEED)
                     predictions.append(keep.assign(task=task, model=name, features=set_name,
@@ -127,7 +154,7 @@ def train_models(names: list[str], test_years: list[int] | None, tickers: list[s
         pd.concat(predictions, ignore_index=True).to_parquet(Path(parts_dir) / f"{name}.parquet", index=False)   # written last = "finished"
 
 
-def train_and_score(out, test_years: list[int] | None) -> pd.DataFrame:
+def train_and_score(out, test_years: list[int] | None, study: str = "intraday") -> pd.DataFrame:
     """Train whatever is missing in `out`/parts, then gather forecasts, settings and scores there."""
     import multiprocessing
 
@@ -140,12 +167,12 @@ def train_and_score(out, test_years: list[int] | None) -> pd.DataFrame:
     groups = [[m for m in todo if m not in NEURAL], [m for m in todo if m in NEURAL]]
     for group in filter(None, groups):
         worker = multiprocessing.get_context("spawn").Process(
-            target=train_models, args=(group, test_years, config.TRAIN_TICKERS, str(parts)))
+            target=train_models, args=(group, test_years, config.TRAIN_TICKERS, str(parts), study))
         worker.start()
         worker.join()
         if worker.exitcode != 0:
             raise SystemExit(f"Training {group} failed (exit code {worker.exitcode}); see the output above.")
-    baselines = baseline_forecasts(load_rows(config.TRAIN_TICKERS, holdout=test_years is None), test_years)
+    baselines = baseline_forecasts(load_rows(study, config.TRAIN_TICKERS, holdout=test_years is None), test_years)
     predictions = pd.concat([baselines, *[pd.read_parquet(parts / f"{m}.parquet") for m in config.MODELS]], ignore_index=True)
     predictions.to_parquet(out / "predictions.parquet", index=False)
     pd.concat([pd.read_csv(parts / f"{m}_settings.csv") for m in config.MODELS], ignore_index=True).to_csv(out / "chosen_settings.csv", index=False)
@@ -156,7 +183,8 @@ def train_and_score(out, test_years: list[int] | None) -> pd.DataFrame:
 
 
 def run() -> pd.DataFrame:
-    return train_and_score(config.OUTPUT_DIR / "models", config.TEST_YEARS)
+    print(f"study: {config.STUDY}")
+    return train_and_score(config.OUTPUT_DIR / STUDIES[config.STUDY]["out"], config.TEST_YEARS, config.STUDY)
 
 
 def score_predictions(predictions: pd.DataFrame) -> pd.DataFrame:
