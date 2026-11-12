@@ -8,9 +8,18 @@ __pycache__/
 # secrets
 .env
 
-# data and results stay local
+# data stays local; results are shared except the large forecast files and logs
 data/
-outputs/
+outputs/*
+!outputs/report/
+!outputs/models/
+!outputs/holdout/
+!outputs/download/
+outputs/models/*
+!outputs/models/*.csv
+outputs/holdout/*
+!outputs/holdout/*.csv
+!outputs/holdout/DONE
 
 # local assistant context
 CLAUDE.md

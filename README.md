@@ -58,6 +58,9 @@ course project by Vyom Shah, Harshil Patel and Harmit Patel. Not investment advi
 
 ## Results in short
 
+Full write-up with charts: [outputs/report/report.md](outputs/report/report.md). Score tables: `outputs/models/` (2020–2023) and `outputs/holdout/` (2024–2025).
+
+
 Six models (ridge, elastic net, LightGBM, random forest, MLP, GRU), walk-forward on 2020–2023, then one
 run on the untouched 2024–2025 holdout (43,733 news events).
 

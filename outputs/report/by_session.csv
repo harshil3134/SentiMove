@@ -1,0 +1,4 @@
+session,events,size_error,baseline_error,error_removed_%,direction_auroc
+after the close,11310.0,0.5666,0.6015,5.8,0.516
+before the open,17184.0,0.5643,0.5914,4.6,0.504
+during trading,42539.0,0.2463,0.2625,6.2,0.511

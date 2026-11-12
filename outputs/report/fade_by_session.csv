@@ -1,0 +1,7 @@
+session,kind,events,median_peak,median_fade,share_given_back,median_close
+after the close,news,18488,1.692,0.647,0.405,0.934
+after the close,quiet time,12024,1.395,0.558,0.417,0.763
+before the open,news,30256,1.64,0.638,0.401,0.908
+before the open,quiet time,25456,1.437,0.577,0.413,0.783
+during trading,news,75165,0.845,0.31,0.4,0.451
+during trading,quiet time,71743,0.753,0.28,0.4,0.4
