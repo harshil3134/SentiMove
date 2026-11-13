@@ -10,3 +10,5 @@ torch
 transformers
 lightgbm
 matplotlib
+groq
+python-dotenv
