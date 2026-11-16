@@ -11,4 +11,4 @@ transformers
 lightgbm
 matplotlib
 groq
-python-dotenv
+nltk
