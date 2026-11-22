@@ -50,6 +50,9 @@ which price feed) before anything large is downloaded.
 - [x] Neural models (MLP, GRU on the last 12 bars)
 - [x] Report: tables and charts in `outputs/report/`
 - [x] One-time holdout run (2024–2025)
+- [x] News-value test: daily market features, FinBERT embeddings, nightly ranking (`scripts/news_value.py`)
+- [x] Side experiments: LLM headline scores, He (2023) replication, Qwen3 embeddings, fine-tuned FinBERT
+- [x] 2026 download and one-time final test on Jan–Nov 2026
 
 ## Credits
 
@@ -94,3 +97,75 @@ direction skill from news content seen in development did **not** hold up (no mo
 significant in the holdout). Two traps were found and fixed on the way: overnight events merged articles
 published hours after the prediction time, and a stock's stale after-hours price made its catch-up
 with the market at the open look predictable. Holdout results: `outputs/holdout_overnight/` (run once).
+
+## Third study: what does the news add beyond prices? (overnight, with a 2026 final test)
+
+`scripts/news_value.py`, the same overnight question as above with a stronger price baseline:
+
+- **price:** the earlier context plus daily market features (momentum, RSI, moving averages, range,
+  distance from the 52-week high, usual gap, earnings timing, the stock's usual news move), see
+  `src/sentimove/market_features.py`.
+- **+ content:** the word-based scores of the headlines published by the prediction time.
+- **+ embeddings:** FinBERT's internal description of those headlines (768 numbers, averaged per
+  event, reduced to 32 by PCA fitted on training years only), from `scripts/embed_headlines.py`.
+
+Targets: direction, size of the move, and a **large move** (top 10% of training moves). Models: ridge
+and LightGBM. Three tests, each training only on earlier years: walk-forward 2020–2023 (28,494 events),
+the 2024–2025 holdout (16,000), and a **one-time final test on Jan–Nov 2026** (11,556), on data
+downloaded after the design was frozen (`scripts/download_2026.py`, `scripts/build_2026.py`).
+
+Error removed by adding the news (content + embeddings) to the price model, in % of the price model's
+error; **bold** = significant after the day-block bootstrap and Holm correction:
+
+| | 2020–2023 | 2024–2025 | 2026 |
+|---|---|---|---|
+| Size of move, ridge | **+2.0%** | **+3.9%** | **+2.6%** |
+| Size of move, LightGBM | **+1.6%** | **+1.3%** | **+1.7%** |
+| Large move, ridge | **+3.0%** | **+4.5%** | **+2.3%** |
+| Large move, LightGBM | +0.8% | +0.6% | **+1.1%** |
+| Direction, LightGBM | **+0.8%** | +0.2% | −0.5% (worse) |
+
+| LightGBM | 2020–2023 | 2024–2025 | 2026 |
+|---|---|---|---|
+| Large move AUROC, price → price + news | 0.833 → 0.833 | 0.841 → 0.844 | 0.773 → 0.777 |
+| Direction AUROC, price → price + news | 0.554 → 0.580 | 0.556 → 0.565 | 0.536 → 0.527 |
+| Nightly long/short, % per night, price → price + news | 0.21 → 0.49 | 0.24 → 0.38 | 0.24 → 0.21 |
+| Same, after 0.10% cost per leg | 0.01 → 0.29 | 0.04 → 0.18 | 0.04 → 0.01 |
+
+The nightly long/short buys the top 20% of each night's events by predicted chance of going up and
+sells the bottom 20%, measured on the move to the next open (nights with at least 10 events).
+
+**What holds up.** The news reliably helps predict **how big** the overnight move will be and **whether
+a large move is coming**, in all three test periods, including 2026, which nobody looked at while
+designing the study. The embeddings carry most of that gain. The daily market features help even more
+(+4% to +12% on size and large moves).
+
+**What does not.** Help on **direction** shrinks over time and is gone in 2026, where adding the news
+makes direction slightly worse. The nightly long/short made money before costs in every period, but
+its gain from news disappeared in 2026, and after costs nothing is left. After-hours spreads are wider
+than the cost assumed here, so even the earlier profits are optimistic.
+
+**Caveats.** Earnings dates come from earnings headlines in the news itself. The 2024–2025 holdout was
+run twice (before and after the market features were added); 2026 was run once (`outputs/news_value_2026/DONE`).
+Results cover 100 heavily traded US stocks.
+
+Results: `outputs/news_value/`, `outputs/news_value_holdout/`, `outputs/news_value_2026/`.
+
+## What did not help
+
+Each tried on the overnight study, scored the same way as above:
+
+- **LLM headline scores** (gpt-oss-20b via Groq, five stocks): no gain over the existing content
+  scores (`scripts/llm_score.py`, `scripts/llm_experiment.py`, `outputs/llm_experiment/`).
+- **He (2023) headline-sentiment method** (word and phrase counts, LASSO / SVM, five stocks): works only
+  with same-day timing; with honest next-day timing its AUROC is 0.47–0.52, and every strategy loses
+  to buy-and-hold (`scripts/thesis_replication.py`, `outputs/thesis_replication/`).
+- **A bigger embedding model** (Qwen3-Embedding-0.6B, 5× FinBERT's size): ties FinBERT on 2020–2023
+  (`outputs/news_value_qwen3-0.6b/`).
+- **Fine-tuned FinBERT** (all weights trained on our three targets, one model per year): weaker than the
+  frozen embeddings and adds nothing on top of them; it overfits after one or two epochs
+  (`scripts/finetune_finbert.py`, `outputs/news_value_ft/`).
+
+Three different text models end at the same place, so with 100 stocks the headline signal looks used
+up; more stocks (more training events) is the main thing left that could change that.
+
