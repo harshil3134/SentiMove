@@ -54,7 +54,7 @@ LARGE_PCT = 90                     # "large move" = above this percentile of tra
 RANK_SHARE = 0.2                   # long the top 20% of each night, short the bottom 20%
 MIN_PER_NIGHT = 10                 # nights with fewer events are skipped by the ranking test
 COST_PCT = 0.10                    # trading cost per leg, round trip, in % (5 bp in + 5 bp out)
-MODE = "dev"                       # "dev" (2020-2023 walk-forward), "holdout" (2024-2025), "final_2026" (once)
+MODE = "dev"                         # "dev" (2020-2023 walk-forward), "holdout" (2024-2025), "final_2026" (once)
 USE_FT = False                     # add the fine-tuned FinBERT scores (scripts/finetune_finbert.py)
 EMB_MODEL = "finbert"                 # which embeddings (see MODELS in scripts/embed_headlines.py)
 HOLDOUT = MODE != "dev"            # train on everything before the test period, test once
