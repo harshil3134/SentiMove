@@ -1,5 +1,7 @@
 """Does the news add forecasting power beyond prices? The overnight study (publication -> next open),
-all stocks, walk-forward test years 2020-2023, or the 2024-2025 holdout when HOLDOUT is set.
+all stocks. MODE picks the test: walk-forward 2020-2023 ("dev"), the 2024-2025 holdout ("holdout"),
+or the one-time final test on 2026 ("final_2026": train on 2016-2025, test on 2026; needs
+scripts/download_2026.py and scripts/build_2026.py first, and refuses to run twice).
 Run with `python scripts/embed_headlines.py` once, then `python scripts/news_value.py`.
 
 Feature sets (each a superset of "price" except "price (old)"):
@@ -10,6 +12,10 @@ Feature sets (each a superset of "price" except "price (old)"):
   price+emb          + FinBERT embeddings of those headlines, averaged per event, squeezed to N_PCA numbers
                        by PCA fitted on training years only
   price+content+emb  everything
+  price+content+ft   price+content + the fine-tuned FinBERT's three scores (USE_FT; run
+                       scripts/finetune_finbert.py first). Each row's score comes from the model of its
+                       own year, trained only on earlier years, so training rows carry honest scores too.
+  price+content+emb+ft  everything plus the fine-tuned scores
 Targets: direction (beat the market by the open), size (how big the move is), large (a top-10% move,
 threshold set on training years). Then a ranking test: each night, long the stocks with the highest
 predicted chance of going up and short the lowest, scored on the real move to the open.
@@ -34,6 +40,7 @@ from embed_headlines import load_all
 from sentimove.compare import day_block_bootstrap, holm, row_loss
 from sentimove.evaluate import direction_scores
 from sentimove.features import CONTENT_AT_P, CONTEXT, published_at
+from sentimove.final_2026 import FINAL_DIR, FINAL_START, use_final_paths
 from sentimove.market_calendar import to_ns
 from sentimove.market_features import MARKET, market_features
 from sentimove.models import load
@@ -47,8 +54,13 @@ LARGE_PCT = 90                     # "large move" = above this percentile of tra
 RANK_SHARE = 0.2                   # long the top 20% of each night, short the bottom 20%
 MIN_PER_NIGHT = 10                 # nights with fewer events are skipped by the ranking test
 COST_PCT = 0.10                    # trading cost per leg, round trip, in % (5 bp in + 5 bp out)
-HOLDOUT = False                    # True = train on everything before 2024, test once on the 2024-2025 holdout
-OUT = config.OUTPUT_DIR / ("news_value_holdout" if HOLDOUT else "news_value")
+MODE = "dev"                       # "dev" (2020-2023 walk-forward), "holdout" (2024-2025), "final_2026" (once)
+USE_FT = False                     # add the fine-tuned FinBERT scores (scripts/finetune_finbert.py)
+EMB_MODEL = "finbert"                 # which embeddings (see MODELS in scripts/embed_headlines.py)
+HOLDOUT = MODE != "dev"            # train on everything before the test period, test once
+OUT = config.OUTPUT_DIR / ({"dev": "news_value", "holdout": "news_value_holdout", "final_2026": "news_value_2026"}[MODE]
+                           + ("" if EMB_MODEL == "finbert" else f"_{EMB_MODEL}") + ("_ft" if USE_FT else ""))
+FT = ["ft_up", "ft_size", "ft_large"]
 EMB = [f"emb_{i:02d}" for i in range(N_PCA)]
 SETS = {
     "price (old)": CONTEXT,
@@ -57,14 +69,40 @@ SETS = {
     "price+emb": CONTEXT + MARKET + EMB,
     "price+content+emb": CONTEXT + MARKET + CONTENT_AT_P + EMB,
 }
+if USE_FT:
+    SETS["price+content+ft"] = CONTEXT + MARKET + CONTENT_AT_P + FT
+    SETS["price+content+emb+ft"] = CONTEXT + MARKET + CONTENT_AT_P + EMB + FT
 COMPARE = [("market features", "price", "price (old)"), ("content", "price+content", "price"),
            ("embeddings", "price+emb", "price"), ("content+embeddings", "price+content+emb", "price"),
            ("embeddings over content", "price+content+emb", "price+content")]
+if USE_FT:
+    COMPARE += [("fine-tuned over content", "price+content+ft", "price+content"),
+                ("fine-tuned vs embeddings", "price+content+ft", "price+content+emb"),
+                ("fine-tuned over content+emb", "price+content+emb+ft", "price+content+emb")]
+
+
+def fine_tuned_scores(rows: pd.DataFrame) -> pd.DataFrame:
+    """FT columns for each row (same order); NaN for years the fine-tuning script did not score."""
+    import finetune_finbert
+    folder = (FINAL_DIR if MODE == "final_2026" else config.DATA_DIR / "processed") / "finetune"
+    files = sorted(folder.glob("year_*.parquet"))
+    if not files:
+        raise SystemExit(f"No fine-tuned scores in {folder}: run scripts/finetune_finbert.py"
+                         + (" with FINAL = True" if MODE == "final_2026" else ""))
+    years = sorted(int(f.stem[5:]) for f in files)
+    test_years = list(config.TEST_YEARS) if MODE == "dev" else [int(FINAL_START[:4])]
+    missing = [y for y in test_years if y not in years]
+    if missing:
+        raise SystemExit(f"Fine-tuned scores missing for test years {missing} in {folder}")
+    scores = pd.concat([pd.read_parquet(f) for f in files], ignore_index=True)
+    out = rows[["ticker", "clock_start"]].merge(scores, on=["ticker", "clock_start"], how="left")
+    print(f"fine-tuned scores for years {years[0]}-{years[-1]}, on {out['ft_up'].notna().mean():.1%} of rows", flush=True)
+    return out[finetune_finbert.FT].set_index(rows.index)
 
 
 def event_embeddings(rows: pd.DataFrame) -> np.ndarray:
     """Average FinBERT embedding of each event's headlines published by P (NaN rows = none)."""
-    ids, emb = load_all()
+    ids, emb = load_all(EMB_MODEL)
     where = pd.Series(np.arange(len(ids)), index=ids)
     pairs = rows[["ticker", "article_ids"]].reset_index(drop=True).explode("article_ids").dropna()
     pairs = pd.DataFrame({"row": pairs.index, "ticker": pairs["ticker"].to_numpy(), "id": pairs["article_ids"].astype("int64").to_numpy()})
@@ -164,8 +202,17 @@ def ranking(preds: pd.DataFrame) -> pd.DataFrame:
 
 
 def main():
+    if MODE == "holdout" and USE_FT:
+        raise SystemExit("Fine-tuned scores exist for the walk-forward years and the 2026 test, not for the 2024-2025 holdout")
+    if MODE == "final_2026":
+        use_final_paths()
+    marker = OUT / "DONE"
+    if MODE != "dev" and marker.exists():
+        raise SystemExit(f"This test was already run ({marker.read_text().strip()}); read the results in {OUT}")
     rows = load_rows("overnight", holdout=HOLDOUT)
     rows = pd.concat([rows, market_features(rows)], axis=1)
+    if USE_FT:
+        rows[FT] = fine_tuned_scores(rows)
     emb = event_embeddings(rows)
     print(f"{len(rows):,} overnight events, {rows['ticker'].nunique()} stocks; embeddings on {(~np.isnan(emb).any(axis=1)).mean():.1%}", flush=True)
     preds = run_models(rows, emb)
@@ -176,6 +223,8 @@ def main():
     metrics.to_csv(OUT / "metrics.csv", index=False)
     comparisons.to_csv(OUT / "comparisons.csv", index=False)
     rank.to_csv(OUT / "ranking.csv", index=False)
+    if MODE != "dev":
+        marker.write_text(f"run on {pd.Timestamp.now():%Y-%m-%d %H:%M}, {len(rows):,} events\n")
     pd.set_option("display.width", 220)
     order = list(SETS)
     for task, value in [("direction", "auroc"), ("large", "auroc"), ("size", "mae")]:
