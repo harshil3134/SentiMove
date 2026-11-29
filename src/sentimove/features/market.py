@@ -14,9 +14,9 @@ import numpy as np
 import pandas as pd
 
 import config
-from sentimove.features import published_at
-from sentimove.market_calendar import ET, build_calendar, to_ns
-from sentimove.targets import regular_bars
+from sentimove.features.build import published_at
+from sentimove.data.calendar import ET, build_calendar, to_ns
+from sentimove.events.targets import regular_bars
 
 MARKET = ["d_ret_5", "d_ret_20", "d_ret_60", "rsi_14", "ma20_gap", "ma50_gap", "atr_14", "high_52w_gap",
           "gap_20d", "earnings_soon", "days_since_earnings", "usual_reaction", "n_past_events"]

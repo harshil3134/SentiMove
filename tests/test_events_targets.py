@@ -1,9 +1,9 @@
 import numpy as np
 import pandas as pd
 
-from sentimove.events import is_roundup, merge_articles, pick_controls
-from sentimove.market_calendar import build_calendar, clock_start
-from sentimove.targets import add_targets, regular_bars
+from sentimove.events.build import is_roundup, merge_articles, pick_controls
+from sentimove.data.calendar import build_calendar, clock_start
+from sentimove.events.targets import add_targets, regular_bars
 
 ET = "America/New_York"
 DAYS = ["2023-03-02", "2023-03-03", "2023-03-06", "2023-03-07"]   # Thu, Fri, Mon, Tue

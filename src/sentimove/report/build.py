@@ -14,11 +14,11 @@ import numpy as np
 import pandas as pd
 
 import config
-from sentimove.evaluate import direction_scores
-from sentimove.features import CONTENT, CONTEXT, REACTION
-from sentimove.market_calendar import build_calendar, to_ns
-from sentimove.splits import development_rows
-from sentimove.targets import regular_bars
+from sentimove.evaluation.metrics import direction_scores
+from sentimove.features.build import CONTENT, CONTEXT, REACTION
+from sentimove.data.calendar import build_calendar, to_ns
+from sentimove.evaluation.splits import development_rows
+from sentimove.events.targets import regular_bars
 
 # Colours: a validated colour-blind-safe set, always in this order.
 BLUE, ORANGE, AQUA, YELLOW = "#2a78d6", "#eb6834", "#1baf7a", "#eda100"
@@ -238,7 +238,7 @@ def run() -> None:
 
     # 7. Which features the best model leans on
     from sentimove.models import load
-    from sentimove.train import load_rows
+    from sentimove.studies.train import load_rows
     train = load_rows("intraday", config.TRAIN_TICKERS)
     train = train[train["clock_start"] < pd.Timestamp(f"{max(config.TEST_YEARS)}-01-01", tz="UTC")]
     columns = CONTEXT + CONTENT + REACTION
@@ -285,7 +285,7 @@ def run() -> None:
                         ("feature_importance", gain.sort_values(ascending=False).round(2).rename("share_of_gain_%").to_frame())]:
         frame.to_csv(out / f"{name}.csv")
 
-    from sentimove.report_overnight import section
+    from sentimove.report.overnight import section
     overnight = section(out)
 
     best_err = mean.loc[("size", *BEST), "mae"]

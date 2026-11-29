@@ -1,7 +1,7 @@
 import pandas as pd
 
-from sentimove.download import year_chunks
-from sentimove.universe import pick_tickers
+from sentimove.data.download import year_chunks
+from sentimove.data.universe import pick_tickers
 
 
 def test_pick_tickers_order_include_exclude(tmp_path):

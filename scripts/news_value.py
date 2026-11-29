@@ -32,15 +32,15 @@ from sklearn.decomposition import PCA
 
 import config
 from embed_headlines import load_all
-from sentimove.compare import day_block_bootstrap, holm, row_loss
-from sentimove.evaluate import direction_scores
-from sentimove.features import CONTENT_AT_P, CONTEXT, published_at
-from sentimove.final_2026 import use_final_paths
-from sentimove.market_calendar import to_ns
-from sentimove.market_features import MARKET, market_features
+from sentimove.evaluation.compare import day_block_bootstrap, holm, row_loss
+from sentimove.evaluation.metrics import direction_scores
+from sentimove.features.build import CONTENT_AT_P, CONTEXT, published_at
+from sentimove.data.final_2026 import use_final_paths
+from sentimove.data.calendar import to_ns
+from sentimove.features.market import MARKET, market_features
 from sentimove.models import load
 from sentimove.models.base import predict
-from sentimove.train import fit_best, load_rows, split_plan
+from sentimove.studies.train import fit_best, load_rows, split_plan
 
 # ------------------------------------------------------------------ settings
 MODELS = ["ridge", "lightgbm"]

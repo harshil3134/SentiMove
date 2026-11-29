@@ -24,7 +24,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "src")]
 import numpy as np
 
 import config
-from sentimove.finbert import clean, event_articles
+from sentimove.features.finbert import clean, event_articles
 
 # ------------------------------------------------------------------ settings
 MODELS = {                                     # name -> (Hugging Face id, pooling, output folder)

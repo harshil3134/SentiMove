@@ -10,8 +10,8 @@ from __future__ import annotations
 import pandas as pd
 
 import config
-from sentimove.alpaca import AlpacaClient, AlpacaError, load_keys
-from sentimove.universe import pick_tickers
+from sentimove.data.alpaca import AlpacaClient, AlpacaError, load_keys
+from sentimove.data.universe import pick_tickers
 
 
 def year_chunks(start: str, end: str) -> list[tuple[str, str]]:

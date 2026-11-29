@@ -84,7 +84,7 @@ def compare_all(predictions: pd.DataFrame, samples: int, seed: int) -> pd.DataFr
 
 
 def run() -> pd.DataFrame:
-    from sentimove.train import STUDIES
+    from sentimove.studies.train import STUDIES
     out = config.OUTPUT_DIR / STUDIES[config.STUDY]["out"]
     predictions = pd.read_parquet(out / "predictions.parquet")
     table = compare_all(predictions, config.BOOTSTRAP_SAMPLES, config.SEED)

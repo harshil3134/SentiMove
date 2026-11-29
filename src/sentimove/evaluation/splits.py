@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pandas as pd
 
-from sentimove.market_calendar import ET
+from sentimove.data.calendar import ET
 
 
 def development_rows(table: pd.DataFrame, holdout_start: str) -> pd.DataFrame:

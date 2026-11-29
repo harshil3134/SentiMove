@@ -11,8 +11,8 @@ import numpy as np
 import pandas as pd
 
 import config
-from sentimove.evaluate import direction_scores, size_scores
-from sentimove.splits import development_rows, walk_forward
+from sentimove.evaluation.metrics import direction_scores, size_scores
+from sentimove.evaluation.splits import development_rows, walk_forward
 
 
 def direction_baselines(train: pd.DataFrame, test: pd.DataFrame) -> dict[str, np.ndarray]:

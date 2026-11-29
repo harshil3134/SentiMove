@@ -21,11 +21,11 @@ import numpy as np
 import pandas as pd
 
 import config
-from sentimove.market_calendar import ET, build_calendar, to_ns
-from sentimove.finbert import COLUMNS as FINBERT_COLUMNS, clean
-from sentimove.sentiment import HEADLINE_TYPES, load_lm_words, score_headlines
-from sentimove.targets import regular_bars
-from sentimove.universe import pick_tickers
+from sentimove.data.calendar import ET, build_calendar, to_ns
+from sentimove.features.finbert import COLUMNS as FINBERT_COLUMNS, clean
+from sentimove.features.sentiment import HEADLINE_TYPES, load_lm_words, score_headlines
+from sentimove.events.targets import regular_bars
+from sentimove.data.universe import pick_tickers
 
 MIN = 60 * 1_000_000_000
 BAR_NS = 5 * MIN

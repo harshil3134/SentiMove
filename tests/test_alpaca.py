@@ -2,7 +2,7 @@
 
 import pytest
 
-from sentimove.alpaca import AlpacaClient, AlpacaError
+from sentimove.data.alpaca import AlpacaClient, AlpacaError
 
 
 class FakeResponse:

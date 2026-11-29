@@ -1,12 +1,12 @@
 import numpy as np
 import pandas as pd
 
-from sentimove.evaluate import direction_scores, size_scores
-from sentimove.features import CONTENT, CONTENT_AT_P, CONTEXT, REACTION, SEQUENCE_STEPS, content_at_publication, attention, build_ticker, content, price_context, price_path, timing
-from sentimove.market_calendar import build_calendar, to_ns
-from sentimove.sentiment import score_headlines
-from sentimove.splits import development_rows, holdout_split, walk_forward
-from sentimove.targets import regular_bars
+from sentimove.evaluation.metrics import direction_scores, size_scores
+from sentimove.features.build import CONTENT, CONTENT_AT_P, CONTEXT, REACTION, SEQUENCE_STEPS, content_at_publication, attention, build_ticker, content, price_context, price_path, timing
+from sentimove.data.calendar import build_calendar, to_ns
+from sentimove.features.sentiment import score_headlines
+from sentimove.evaluation.splits import development_rows, holdout_split, walk_forward
+from sentimove.events.targets import regular_bars
 
 ET = "America/New_York"
 LM = {"positive": {"STRONG", "GAINS"}, "negative": {"LOSS", "LAWSUIT"}, "uncertainty": {"MAY"}}
@@ -159,7 +159,7 @@ def test_finbert_and_summary_scores_reach_the_event():
 
 
 def test_finbert_article_scoring_skips_blank_summaries():
-    from sentimove.finbert import score_articles
+    from sentimove.features.finbert import score_articles
     calls = []
     def fake(texts):
         calls.append(list(texts))
@@ -188,7 +188,7 @@ def test_price_path_stops_at_publication():
 def test_overnight_target_measures_the_market_over_the_stock_window():
     """The stock last traded at 16:25; news at 19:00; clock at the next 9:30 open. The market's move
     must be measured from 16:30 (when the stock's last price was set), not from 19:00."""
-    from sentimove.features import overnight_target
+    from sentimove.features.build import overnight_target
     bars, spy = make_bars(), make_bars("SPY", seed=1)
     cal = build_calendar(spy)
     bars = bars[~((bars["t"] > et("2023-02-08 16:25")) & (bars["t"] < et("2023-02-09 09:00")))]   # no stock trades after 16:25
@@ -218,7 +218,7 @@ def test_content_at_publication_ignores_later_articles():
 
 
 def test_overnight_study_uses_content_known_at_publication():
-    from sentimove.train import feature_columns
+    from sentimove.studies.train import feature_columns
     overnight = feature_columns("overnight", "context+content")
     assert set(CONTENT_AT_P) <= set(overnight) and not set(CONTENT) & set(overnight) and not set(REACTION) & set(overnight)
     assert feature_columns("intraday", "all") == CONTEXT + CONTENT + REACTION

@@ -2,11 +2,11 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from sentimove.compare import compare_all, day_block_bootstrap, holm
+from sentimove.evaluation.compare import compare_all, day_block_bootstrap, holm
 from sentimove.models import MODEL_FILES, NEURAL, load
 from sentimove.models.base import TASKS, predict
-from sentimove.features import SEQUENCE_STEPS
-from sentimove.train import fit_best, score_predictions, tuning_split
+from sentimove.features.build import SEQUENCE_STEPS
+from sentimove.studies.train import fit_best, score_predictions, tuning_split
 
 
 SEQ = [c for step in SEQUENCE_STEPS for c in step]
@@ -126,7 +126,7 @@ def test_neural_scaling_is_learned_from_training_rows_only():
 
 
 def test_report_tables():
-    from sentimove.report import fade_table, markdown
+    from sentimove.report.build import fade_table, markdown
     rows = pd.DataFrame({"kind": ["news"] * 3 + ["quiet"], "peak": [5.0, -4.0, 2.0, 1.0], "fade": [3.0, 1.0, 0.5, 0.2],
                          "ret_close": [2.0, -3.0, 1.5, 0.8]})
     table = fade_table(rows, ["kind"])
@@ -162,7 +162,7 @@ def test_every_mlp_setting_trains(setting):
 
 def test_overnight_study_rows_and_target(tmp_path, monkeypatch):
     import config
-    from sentimove.train import load_rows, study_feature_sets
+    from sentimove.studies.train import load_rows, study_feature_sets
     table = pd.DataFrame({
         "clock_start": pd.to_datetime(["2022-03-01 14:30", "2022-03-01 16:00", "2022-03-02 14:30", "2022-03-02 14:30", "2025-01-03 14:30"], utc=True),
         "session": ["pre", "regular", "after", "after", "pre"], "is_control": [False, False, False, True, False],

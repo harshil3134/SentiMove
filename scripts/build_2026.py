@@ -17,8 +17,9 @@ sys.path[:0] = [str(ROOT), str(ROOT / "src"), str(ROOT / "scripts")]
 import pandas as pd
 
 import config
-from sentimove import events, features, finbert
-from sentimove.final_2026 import FINAL_START, combine, use_final_paths
+from sentimove.events import build as events
+from sentimove.features import build as features, finbert
+from sentimove.data.final_2026 import FINAL_START, combine, use_final_paths
 
 # ------------------------------------------------------------------ settings
 STEPS = ["combine", "events", "finbert", "features", "embed"]      # drop steps already done to rerun only the rest

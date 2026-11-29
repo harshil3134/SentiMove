@@ -17,12 +17,12 @@ import numpy as np
 import pandas as pd
 
 import config
-from sentimove.baselines import direction_baselines, size_baselines
-from sentimove.evaluate import direction_scores, size_scores
-from sentimove.features import CONTENT, CONTENT_AT_P, CONTEXT, REACTION
+from sentimove.evaluation.baselines import direction_baselines, size_baselines
+from sentimove.evaluation.metrics import direction_scores, size_scores
+from sentimove.features.build import CONTENT, CONTENT_AT_P, CONTEXT, REACTION
 from sentimove.models import NEURAL, load
 from sentimove.models.base import TASKS, predict
-from sentimove.splits import development_rows, holdout_split, walk_forward
+from sentimove.evaluation.splits import development_rows, holdout_split, walk_forward
 
 FEATURE_SET_NAMES = ["context", "context+content", "context+reaction", "all"]
 

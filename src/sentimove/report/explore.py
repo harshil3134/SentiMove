@@ -15,9 +15,9 @@ import numpy as np
 import pandas as pd
 
 import config
-from sentimove.features import CONTENT, CONTENT_AT_P, CONTEXT, REACTION, content
-from sentimove.sentiment import load_lm_words, score_headlines
-from sentimove.splits import development_rows
+from sentimove.features.build import CONTENT, CONTENT_AT_P, CONTEXT, REACTION, content
+from sentimove.features.sentiment import load_lm_words, score_headlines
+from sentimove.evaluation.splits import development_rows
 
 LM_WORDS = None
 STUDY_COLUMNS = {
@@ -70,7 +70,7 @@ _FINBERT_CHILD = """
 import json, sys
 sys.path[:0] = {paths!r}
 import config
-from sentimove.finbert import FinbertScorer
+from sentimove.features.finbert import FinbertScorer
 texts = json.load(sys.stdin)
 print(json.dumps(FinbertScorer(config.FINBERT_MODEL, config.FINBERT_BATCH)(texts).tolist()))
 """
@@ -100,7 +100,7 @@ def score_text(headlines: list[str]) -> pd.DataFrame:
 def model_forecasts(study: str = "intraday", model: str = "lightgbm") -> pd.DataFrame:
     """The saved out-of-sample forecasts (walk-forward 2020-2023): each event was predicted by a model
     trained only on earlier years. One row per event, with its headlines."""
-    from sentimove.train import STUDIES, load_rows
+    from sentimove.studies.train import STUDIES, load_rows
 
     rows = load_rows(study, config.TRAIN_TICKERS)
     pred = pd.read_parquet(config.OUTPUT_DIR / STUDIES[study]["out"] / "predictions.parquet")
@@ -128,7 +128,7 @@ class WhatIf:
 
     def __init__(self, study: str = "intraday"):
         from sentimove.models import load
-        from sentimove.train import load_rows
+        from sentimove.studies.train import load_rows
 
         self.study, spec = study, STUDY_COLUMNS[study]
         self.columns, self.content_columns, self.prefix = spec["columns"], spec["content"], spec["prefix"]

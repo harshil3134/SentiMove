@@ -10,7 +10,7 @@ layer. If this model beats the MLP, the shape of the path matters; if not, the s
 
 import torch
 
-from sentimove.features import SEQUENCE_STEPS
+from sentimove.features.build import SEQUENCE_STEPS
 from sentimove.models.torch_base import TorchModel
 
 NAME = "gru"

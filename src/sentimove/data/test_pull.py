@@ -12,7 +12,7 @@ from __future__ import annotations
 import pandas as pd
 
 import config
-from sentimove.alpaca import AlpacaClient, AlpacaError, load_keys
+from sentimove.data.alpaca import AlpacaClient, AlpacaError, load_keys
 
 FULL_DAY_BARS = 78  # 9:30-16:00 in 5-minute steps
 

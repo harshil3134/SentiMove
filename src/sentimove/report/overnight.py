@@ -13,9 +13,9 @@ import numpy as np
 import pandas as pd
 
 import config
-from sentimove.evaluate import direction_scores
-from sentimove.features import CONTENT_AT_P, CONTEXT
-from sentimove.report import BLUE, INK, INK_2, ORANGE, SURFACE, MODEL_ORDER, SESSION_LABEL, markdown, save, style
+from sentimove.evaluation.metrics import direction_scores
+from sentimove.features.build import CONTENT_AT_P, CONTEXT
+from sentimove.report.build import BLUE, INK, INK_2, ORANGE, SURFACE, MODEL_ORDER, SESSION_LABEL, markdown, save, style
 
 SETS = ["context", "context+content"]
 SET_COLOUR = {"context": BLUE, "context+content": ORANGE}
@@ -76,7 +76,7 @@ def _by_session(pred: pd.DataFrame) -> pd.DataFrame:
 def _importance(out) -> tuple[str, pd.DataFrame]:
     """One LightGBM per target, trained on development rows before the last test year (as in figure 7)."""
     from sentimove.models import load
-    from sentimove.train import load_rows
+    from sentimove.studies.train import load_rows
 
     train = load_rows("overnight", config.TRAIN_TICKERS)
     train = train[train["clock_start"] < pd.Timestamp(f"{max(config.TEST_YEARS)}-01-01", tz="UTC")]

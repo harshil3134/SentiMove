@@ -16,7 +16,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "src")]
 import pandas as pd
 
 import config
-from sentimove.alpaca import AlpacaClient, AlpacaError, load_keys
+from sentimove.data.alpaca import AlpacaClient, AlpacaError, load_keys
 
 # ------------------------------------------------------------------ settings
 START = "2026-01-01"

@@ -14,8 +14,8 @@ from __future__ import annotations
 import pandas as pd
 
 import config
-from sentimove.compare import compare_all
-from sentimove.train import STUDIES, summary_table, train_and_score
+from sentimove.evaluation.compare import compare_all
+from sentimove.studies.train import STUDIES, summary_table, train_and_score
 
 
 def run() -> pd.DataFrame:

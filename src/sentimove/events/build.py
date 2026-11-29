@@ -11,9 +11,9 @@ import numpy as np
 import pandas as pd
 
 import config
-from sentimove.market_calendar import ET, build_calendar, clock_start, to_ns
-from sentimove.targets import add_targets, regular_bars
-from sentimove.universe import pick_tickers
+from sentimove.data.calendar import ET, build_calendar, clock_start, to_ns
+from sentimove.events.targets import add_targets, regular_bars
+from sentimove.data.universe import pick_tickers
 
 # Lists written about many stocks at once, mostly because those stocks already moved.
 ROUNDUP_PATTERN = (
