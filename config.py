@@ -8,7 +8,7 @@ CACHE_DIR = DATA_DIR / "alpaca"          # downloaded news and bars, one parquet
 OUTPUT_DIR = ROOT / "outputs"
 
 # Which stages main.py runs, in order. Stages are added here as they are built.
-STAGES = ["report"] # available: test_pull, download, events, finbert, features, baselines, train, compare, report, holdout (runs once)
+STAGES = ["report"] # available: test_pull, download, events, finbert, features, embed, baselines, train, compare, report, holdout (runs once)
 
 # ---------------------------------------------------------------- Alpaca
 ALPACA_DATA_URL = "https://data.alpaca.markets"
@@ -61,3 +61,17 @@ TUNE_FRACTION = 0.15                     # most recent share of training dates u
 RETRAIN_ALL = False                      # False = keep models already in outputs/models and train only new ones
 TRAIN_TICKERS = []                       # empty = all stocks; list a few for a quick smoke run
 BOOTSTRAP_SAMPLES = 2000                 # day-block resamples behind every confidence range
+
+# ---------------------------------------------------------------- FinBERT embeddings (features/embeddings.py)
+EMBEDDINGS_DIR = DATA_DIR / "processed" / "finbert_emb"   # chunk_XXXX.npz: article ids + 768 numbers each
+EMBED_CHUNK = 5000                       # headlines embedded between saves
+EMBED_BATCH = 128
+EMBED_MAX_TOKENS = 64
+
+# ---------------------------------------------------------------- Study 3: news value (studies/news_value.py)
+NV_MODELS = ["ridge", "lightgbm"]
+NV_PCA = 32                              # embeddings squeezed to this many numbers (PCA on training years)
+NV_LARGE_PCT = 90                        # "large move" = above this percentile of training moves
+NV_RANK_SHARE = 0.2                      # nightly ranking: long the top 20%, short the bottom 20%
+NV_MIN_PER_NIGHT = 10                    # nights with fewer events are skipped by the ranking
+NV_COST_PCT = 0.10                       # trading cost per leg, round trip, in % (5 bp in + 5 bp out)

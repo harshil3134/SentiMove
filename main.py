@@ -9,7 +9,7 @@ import config  # noqa: E402
 from sentimove.data import download, test_pull  # noqa: E402
 from sentimove.evaluation import baselines, compare  # noqa: E402
 from sentimove.events import build as events  # noqa: E402
-from sentimove.features import build as features, finbert  # noqa: E402
+from sentimove.features import build as features, embeddings, finbert  # noqa: E402
 from sentimove.report import build as report  # noqa: E402
 from sentimove.studies import holdout, train  # noqa: E402
 
@@ -19,6 +19,7 @@ STAGE_FUNCTIONS = {
     "events": events.run,
     "finbert": finbert.run,
     "features": features.run,
+    "embed": embeddings.run,
     "baselines": baselines.run,
     "train": train.run,
     "compare": compare.run,
