@@ -1,12 +1,12 @@
 """Embeddings of every headline that belongs to a news event. Run with `python scripts/embed_headlines.py`.
 
-An embedding is a model's internal description of a headline: a list of numbers (768 for FinBERT,
-1024 for Qwen3-Embedding). Headlines with similar meaning get similar numbers. The model is frozen
+An embedding is a model's internal description of a headline: a list of numbers (768 for FinBERT).
+Headlines with similar meaning get similar numbers. The model is frozen
 (no training). Resumable: each chunk is saved as it finishes. Pick the model in MODEL below.
 
 Pooling = how one vector is made from the per-word vectors:
   "mean" average over the words (BERT-style models such as FinBERT)
-  "last" the final word's vector (models trained that way, such as Qwen3-Embedding)
+  "last" the final word's vector (for models trained that way, e.g. decoder-style embedding models)
 
 Output: data/processed/<folder>/chunk_XXXX.npz, each with `ids` and `emb` (float16).
 Runs in its own process: PyTorch and LightGBM must not share one on a Mac.
@@ -29,7 +29,6 @@ from sentimove.finbert import clean, event_articles
 # ------------------------------------------------------------------ settings
 MODELS = {                                     # name -> (Hugging Face id, pooling, output folder)
     "finbert": (config.FINBERT_MODEL, "mean", "finbert_emb"),
-    "qwen3-0.6b": ("Qwen/Qwen3-Embedding-0.6B", "last", "qwen3_06b_emb"),
 }
 MODEL = "finbert"
 CHUNK = 5000

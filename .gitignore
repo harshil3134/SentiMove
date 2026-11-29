@@ -37,12 +37,6 @@ outputs/news_value/*
 outputs/news_value_holdout/*
 !outputs/news_value_holdout/*.csv
 !outputs/news_value_holdout/DONE
-!outputs/news_value_qwen3-0.6b/
-outputs/news_value_qwen3-0.6b/*
-!outputs/news_value_qwen3-0.6b/*.csv
-!outputs/news_value_ft/
-outputs/news_value_ft/*
-!outputs/news_value_ft/*.csv
 !outputs/news_value_2026/
 outputs/news_value_2026/*
 !outputs/news_value_2026/*.csv

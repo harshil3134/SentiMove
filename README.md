@@ -51,7 +51,7 @@ which price feed) before anything large is downloaded.
 - [x] Report: tables and charts in `outputs/report/`
 - [x] One-time holdout run (2024–2025)
 - [x] News-value test: daily market features, FinBERT embeddings, nightly ranking (`scripts/news_value.py`)
-- [x] Side experiments: LLM headline scores, He (2023) replication, Qwen3 embeddings, fine-tuned FinBERT
+- [x] Side experiments (LLM scores, He (2023) replication, Qwen3 embeddings, fine-tuned FinBERT): tried, removed from the code
 - [x] 2026 download and one-time final test on Jan–Nov 2026
 
 ## Credits
@@ -151,21 +151,21 @@ Results cover 100 heavily traded US stocks.
 
 Results: `outputs/news_value/`, `outputs/news_value_holdout/`, `outputs/news_value_2026/`.
 
-## What did not help
+## What did not help (removed from the code)
 
-Each tried on the overnight study, scored the same way as above:
+These were tried on the overnight study, scored the same way as above, and did not help. Their code
+and results were removed to keep the repository to the three studies; they remain in the git history
+at commit `2c88e11` (`git show 2c88e11:scripts/<file>`).
 
 - **LLM headline scores** (gpt-oss-20b via Groq, five stocks): no gain over the existing content
-  scores (`scripts/llm_score.py`, `scripts/llm_experiment.py`, `outputs/llm_experiment/`).
+  scores (`scripts/llm_score.py`, `scripts/llm_experiment.py`).
 - **He (2023) headline-sentiment method** (word and phrase counts, LASSO / SVM, five stocks): works only
   with same-day timing; with honest next-day timing its AUROC is 0.47–0.52, and every strategy loses
-  to buy-and-hold (`scripts/thesis_replication.py`, `outputs/thesis_replication/`).
-- **A bigger embedding model** (Qwen3-Embedding-0.6B, 5× FinBERT's size): ties FinBERT on 2020–2023
-  (`outputs/news_value_qwen3-0.6b/`).
+  to buy-and-hold (`scripts/thesis_replication.py`).
+- **A bigger embedding model** (Qwen3-Embedding-0.6B, 5× FinBERT's size): ties FinBERT on 2020–2023.
 - **Fine-tuned FinBERT** (all weights trained on our three targets, one model per year): weaker than the
   frozen embeddings and adds nothing on top of them; it overfits after one or two epochs
-  (`scripts/finetune_finbert.py`, `outputs/news_value_ft/`).
+  (`scripts/finetune_finbert.py`).
 
 Three different text models end at the same place, so with 100 stocks the headline signal looks used
 up; more stocks (more training events) is the main thing left that could change that.
-
