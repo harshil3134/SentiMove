@@ -1,4 +1,5 @@
-"""All settings live here. Edit the values, then run `python main.py` (no command-line arguments)."""
+"""Shared settings. Each entry point (build_data.py, run_*.py, build_2026.py) has its few run settings
+at its own top; everything else lives here. No command-line arguments."""
 
 from pathlib import Path
 
@@ -7,8 +8,6 @@ DATA_DIR = ROOT / "data"
 CACHE_DIR = DATA_DIR / "alpaca"          # downloaded news and bars, one parquet per request
 OUTPUT_DIR = ROOT / "outputs"
 
-# Which stages main.py runs, in order. Stages are added here as they are built.
-STAGES = ["report"] # available: test_pull, download, events, finbert, features, embed, baselines, train, compare, report, holdout (runs once)
 
 # ---------------------------------------------------------------- Alpaca
 ALPACA_DATA_URL = "https://data.alpaca.markets"
@@ -51,10 +50,6 @@ FINBERT_PATH = DATA_DIR / "processed" / "finbert.parquet"   # one row per articl
 TEST_YEARS = [2020, 2021, 2022, 2023]    # walk-forward: train on all earlier years, test on this one
 
 # ---------------------------------------------------------------- models
-# Which question train / compare / holdout work on:
-#   "intraday"  = the 60 minutes after the clock start, all news         -> outputs/models
-#   "overnight" = news outside trading hours, publication -> next open   -> outputs/overnight
-STUDY = "intraday"
 MODELS = ["ridge", "elastic_net", "lightgbm", "random_forest", "mlp", "gru"]      # one file each in src/sentimove/models/
 FEATURE_SETS = ["context", "context+content", "context+reaction", "all"]
 TUNE_FRACTION = 0.15                     # most recent share of training dates used to choose settings

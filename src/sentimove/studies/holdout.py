@@ -18,8 +18,7 @@ from sentimove.evaluation.compare import compare_all
 from sentimove.studies.train import STUDIES, summary_table, train_and_score
 
 
-def run() -> pd.DataFrame:
-    study = config.STUDY
+def run(study: str = "intraday") -> pd.DataFrame:
     out = config.OUTPUT_DIR / ("holdout" if study == "intraday" else f"holdout_{study}")
     marker = out / "DONE"
     if marker.exists():

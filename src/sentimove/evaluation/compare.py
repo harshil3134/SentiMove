@@ -83,9 +83,9 @@ def compare_all(predictions: pd.DataFrame, samples: int, seed: int) -> pd.DataFr
     return table
 
 
-def run() -> pd.DataFrame:
+def run(study: str = "intraday") -> pd.DataFrame:
     from sentimove.studies.train import STUDIES
-    out = config.OUTPUT_DIR / STUDIES[config.STUDY]["out"]
+    out = config.OUTPUT_DIR / STUDIES[study]["out"]
     predictions = pd.read_parquet(out / "predictions.parquet")
     table = compare_all(predictions, config.BOOTSTRAP_SAMPLES, config.SEED)
     table.to_csv(out / "comparisons.csv", index=False)

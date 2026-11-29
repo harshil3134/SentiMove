@@ -182,9 +182,10 @@ def train_and_score(out, test_years: list[int] | None, study: str = "intraday") 
     return predictions
 
 
-def run() -> pd.DataFrame:
-    print(f"study: {config.STUDY}")
-    return train_and_score(config.OUTPUT_DIR / STUDIES[config.STUDY]["out"], config.TEST_YEARS, config.STUDY)
+def run(study: str = "intraday") -> pd.DataFrame:
+    """Walk-forward 2020-2023 for one study ("intraday" or "overnight")."""
+    print(f"study: {study}")
+    return train_and_score(config.OUTPUT_DIR / STUDIES[study]["out"], config.TEST_YEARS, study)
 
 
 def score_predictions(predictions: pd.DataFrame) -> pd.DataFrame:
