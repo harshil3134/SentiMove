@@ -41,3 +41,7 @@ outputs/news_value_holdout/*
 outputs/news_value_2026/*
 !outputs/news_value_2026/*.csv
 !outputs/news_value_2026/DONE
+
+# notebooks: only the results notebook is shared
+notebooks/*
+!notebooks/results.ipynb
