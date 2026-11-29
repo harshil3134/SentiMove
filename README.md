@@ -38,6 +38,37 @@ only if it survives a day-block bootstrap with Holm correction.
 
 ![Study 3: gain per test period](outputs/report/fig11_news_value_gain_by_period.png)
 
+### AUROC by study and model
+
+AUROC measures how well a model ranks events: 0.50 = guessing, 1.00 = perfect. It is used instead of
+accuracy because accuracy hides the story here (about 50% for direction looks like failure; about 90% for
+large moves looks like success, but saying "not large" every time already scores 90%).
+
+**Direction (up vs down)**
+
+| Model | Study 1 intraday, 2020–23 | Study 1, 2024–25 | Study 2 overnight, 2020–23 (no news → news) | Study 2, 2024–25 (no news → news) |
+|---|---|---|---|---|
+| Ridge | 0.505 | 0.512 | 0.525 → 0.558 | 0.516 → 0.531 |
+| Elastic net | 0.505 | 0.512 | 0.525 → 0.562 | 0.516 → 0.532 |
+| LightGBM | 0.511 | 0.514 | 0.550 → 0.577 | 0.552 → 0.559 |
+| Random forest | 0.510 | 0.512 | 0.552 → 0.577 | 0.551 → 0.552 |
+| MLP | 0.507 | 0.513 | 0.543 → 0.563 | 0.549 → 0.547 |
+| GRU | 0.508 | 0.515 | 0.556 → 0.575 | 0.554 → 0.554 |
+
+Study 1 uses all features (context, content and first reaction).
+
+**Study 3 (price model → price + news), direction and large move**
+
+| Model | Target | 2020–23 | 2024–25 | 2026 |
+|---|---|---|---|---|
+| Ridge | direction | 0.533 → 0.561 | 0.521 → 0.532 | 0.517 → 0.507 |
+| LightGBM | direction | 0.554 → 0.580 | 0.556 → 0.565 | 0.536 → 0.527 |
+| Ridge | large move | 0.786 → 0.799 | 0.796 → 0.812 | 0.743 → 0.749 |
+| LightGBM | large move | 0.833 → 0.833 | 0.841 → 0.844 | 0.773 → 0.777 |
+
+Direction stays close to guessing (at best 0.58, and about 0.53 in 2026). Large moves are predicted well
+(about 0.75–0.84), and the news adds a small, real gain there.
+
 - **What holds up:** the news reliably helps predict how big the overnight move will be, and whether a large
   move is coming. The embeddings carry most of that gain. The daily market features help even more (4–12%).
 - **What does not:** direction, where the gain shrinks every period and turns slightly negative in 2026. The
