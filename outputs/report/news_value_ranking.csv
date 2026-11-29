@@ -1,0 +1,7 @@
+period,features,nights,before_cost_pct,after_cost_pct
+2020–2023,price,1004,0.209,0.009
+2020–2023,price + news,1004,0.489,0.289
+2024–2025,price,502,0.242,0.042
+2024–2025,price + news,502,0.379,0.179
+2026,price,219,0.243,0.043
+2026,price + news,219,0.211,0.011

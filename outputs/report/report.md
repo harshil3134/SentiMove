@@ -252,6 +252,37 @@ open, against 0.36% and 0.32% for other news). For direction, price context domi
 - The development direction gain from content (0.6–0.7% of log loss, three models) was most likely too optimistic,
   which is what the holdout is for.
 
+
+## 10. Third study: what the news adds beyond prices
+
+The overnight question of section 9, asked against a stronger price model (study 2's context plus daily
+market features: momentum, RSI, moving averages, range, 52-week high, usual gap, earnings timing) and with
+FinBERT embeddings of the headlines published by P. Ridge and LightGBM; each test period is predicted by
+models trained only on earlier years. Test events: 2020–2023: 28,494, 2024–2025: 16,000, 2026: 11,556. The 2026 test was run once, on data downloaded
+after the design was frozen.
+
+![](fig11_news_value_gain_by_period.png)
+
+Error removed by adding the news (word scores + embeddings) to the price model, in % of the price model's
+error ("real" = significant after the day-block bootstrap and Holm correction):
+
+| task | model | 2020–2023 | 2024–2025 | 2026 |
+|---|---|---|---|---|
+| size | ridge | 2.0% (real) | 3.9% (real) | 2.6% (real) |
+| size | lightgbm | 1.6% (real) | 1.3% (real) | 1.7% (real) |
+| large | ridge | 3.0% (real) | 4.5% (real) | 2.3% (real) |
+| large | lightgbm | 0.8% | 0.6% | 1.1% (real) |
+| direction | ridge | 0.6% (real) | -0.1% | -0.5% (worse, real) |
+| direction | lightgbm | 0.8% (real) | 0.2% | -0.5% (worse, real) |
+
+![](fig12_news_value_direction_by_period.png)
+
+![](fig13_news_value_ranking.png)
+
+The nightly long/short buys the top 20% of each night's events by predicted chance of going up and sells
+the bottom 20%, measured on the move to the next open (nights with at least 10 events).
+After-hours spreads are wider than the cost assumed, so even the profits before 2026 are optimistic.
+
 ## Limits
 
 - Results are for 100 heavily traded stocks; thinly traded stocks may behave differently.

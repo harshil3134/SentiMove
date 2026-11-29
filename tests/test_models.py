@@ -187,3 +187,17 @@ def test_compare_all_with_two_feature_sets():
     table = compare_all(pd.concat(parts), samples=300, seed=0)
     assert set(table["comparison"]) == {"vs baseline", "content, given context"}
     assert table.set_index("comparison").loc["content, given context", "real"]
+
+
+def test_news_value_gain_table_converts_range_to_percent():
+    from sentimove.report.news_value import gain_table
+    comparisons = pd.DataFrame([{"task": "size", "model": "ridge", "comparison": "content+embeddings", "gain_pct": 2.0,
+                                 "gain": 0.01, "low": 0.005, "high": 0.015, "p_holm": 0.01, "real": True},
+                                {"task": "direction", "model": "ridge", "comparison": "content+embeddings", "gain_pct": -0.5,
+                                 "gain": -0.002, "low": -0.003, "high": -0.001, "p_holm": 0.01, "real": False},
+                                {"task": "size", "model": "ridge", "comparison": "content", "gain_pct": 9.0,
+                                 "gain": 0.1, "low": 0.0, "high": 0.2, "p_holm": 0.5, "real": False}])
+    table = gain_table({"2026": {"comparisons": comparisons}}).set_index("task")
+    assert len(table) == 2                                           # only the news-vs-price comparison
+    assert table.loc["size", "low_pct"] == pytest.approx(1.0) and table.loc["size", "high_pct"] == pytest.approx(3.0)
+    assert table.loc["direction", "worse"] and not table.loc["direction", "real"]

@@ -287,6 +287,8 @@ def run() -> None:
 
     from sentimove.report.overnight import section
     overnight = section(out)
+    from sentimove.report.news_value import section as news_value_section
+    news_value = news_value_section(out)
 
     best_err = mean.loc[("size", *BEST), "mae"]
     best_auc = mean.loc["direction"]["auroc"].drop(index=["coin_flip", "last_30min_sign"], level=0, errors="ignore").max()
@@ -381,6 +383,8 @@ By headline type (an event can have several types):
 ![]({figures['importance']})
 
 {overnight}
+
+{news_value}
 ## Limits
 
 - Results are for 100 heavily traded stocks; thinly traded stocks may behave differently.
