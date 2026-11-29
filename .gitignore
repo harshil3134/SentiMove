@@ -45,3 +45,6 @@ outputs/news_value_2026/*
 # notebooks: only the results notebook is shared
 notebooks/*
 !notebooks/results.ipynb
+
+# data bundles shared outside git
+*.zip
