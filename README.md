@@ -1,171 +1,133 @@
 # SentiMove
 
-How do stocks react to news, measured from the minute the news comes out?
+**Does what the news says help predict how a stock moves next, beyond what prices alone tell us?**
 
-News during trading hours can spike a stock and then fade by the close; news after hours shows up
-the next morning. This project uses timed news and intraday prices from Alpaca to test whether what
-a headline says helps predict the **direction** and the **size** of the move that follows.
+A little, and reliably, for **how big** the move will be and **whether a large move is coming**: 2–5% better in
+every test period, including a one-time test on 2026 data that nobody looked at while designing the study.
+Not for **up vs down**, and not enough to trade on after costs.
 
-## Design in short
+Data: Benzinga news with exact publication times and 5-minute prices from Alpaca, for the 100 most heavily
+traded US stocks plus SPY, January 2016 to November 2026.
 
-- **One row = one news event** (stock, time). Articles on the same stock within 30 minutes are merged.
-- **The clock starts** at the next 5-minute bar for news during trading hours, and at the next open
-  for news before the open, after the close, or on a weekend.
-- **Targets:** direction and size of the next 60-minute move (minus the market), plus the peak,
-  the fade back from the peak, and the overnight gap.
-- **Models:** two per family — ridge and elastic net; LightGBM and random forest; an MLP and a GRU.
-  Each is trained on "context only" and on "context + news content".
-- **Testing:** walk-forward in time, a final holdout touched once, naive baselines, confidence
-  ranges from resampling whole days, and a correction for running many comparisons.
+**See the results:** open [`notebooks/results.ipynb`](notebooks/results.ipynb). It reads only the saved
+results, so it needs no data and no training. The full report with charts is in
+[`outputs/report/report.md`](outputs/report/report.md).
 
-## Setup
+## Results
+
+Three studies. Each test period is predicted by models trained only on earlier years. A gain counts as **real**
+only if it survives a day-block bootstrap with Holm correction.
+
+| Study | Question | Main result |
+|---|---|---|
+| **1. Intraday** | the 60 minutes after news (all news) | Direction is a coin flip (AUROC 0.51). Size is predictable: **5.9%** less error than a simple baseline in 2020–2023 and **4.4%** in the 2024–2025 holdout, mostly from timing and volatility. The headline itself adds only 0.3–0.6%. |
+| **2. Overnight** | news outside trading hours, publication → next open | The news content cuts the size error by **3.6%** in 2020–2023 and **4.1%** in the holdout. Its help on direction (AUROC 0.551 → 0.577) mostly disappears in the holdout (0.552 → 0.559). |
+| **3. News value** (main) | study 2 against a strong price model, with FinBERT embeddings | The news improves size and large-move predictions in all three periods (table below). The direction edge fades to nothing by 2026. |
+
+**Study 3: error removed by adding the news to the price model** (✓ = real):
+
+| | 2020–2023 | 2024–2025 | 2026 |
+|---|---|---|---|
+| Size of move, ridge | 2.0% ✓ | 3.9% ✓ | 2.6% ✓ |
+| Size of move, LightGBM | 1.6% ✓ | 1.3% ✓ | 1.7% ✓ |
+| Large move, ridge | 3.0% ✓ | 4.5% ✓ | 2.3% ✓ |
+| Large move, LightGBM | 0.8% | 0.6% | 1.1% ✓ |
+| Direction, LightGBM | 0.8% ✓ | 0.2% | −0.5% (worse) |
+| Direction AUROC, LightGBM, price → price + news | 0.554 → 0.580 | 0.556 → 0.565 | 0.536 → 0.527 |
+| Nightly long/short after costs, % per night, price → price + news | 0.01 → 0.29 | 0.04 → 0.18 | 0.04 → 0.01 |
+
+![Study 3: gain per test period](outputs/report/fig11_news_value_gain_by_period.png)
+
+- **What holds up:** the news reliably helps predict how big the overnight move will be, and whether a large
+  move is coming. The embeddings carry most of that gain. The daily market features help even more (4–12%).
+- **What does not:** direction, where the gain shrinks every period and turns slightly negative in 2026. The
+  nightly long/short earns almost nothing after costs in 2026, and after-hours spreads are wider than the cost
+  assumed here.
+- **What did not help** (code removed; kept in git history at commit `2c88e11`):
+  - LLM headline scores (gpt-oss-20b): no gain.
+  - The He (2023) word-count method: AUROC 0.47–0.52 with honest timing.
+  - A 5× bigger embedding model (Qwen3): the same as FinBERT.
+  - Fine-tuned FinBERT: 0.5–1.9% worse than frozen embeddings.
+- **Limits:**
+  - 100 heavily traded US stocks only.
+  - Earnings dates are taken from the news itself.
+  - The 2024–2025 holdout was used twice, the 2026 test once.
+
+## How it works
+
+See the diagram in [`docs/pipeline.md`](docs/pipeline.md).
+
+- **One row = one news event** (stock, time). Articles on one stock within 30 minutes are merged. Round-up
+  articles (lists about many stocks) are dropped. One quiet "control" time per event is added for comparison.
+- **When the clock starts:**
+  - News during trading hours starts the clock at the next 5-minute bar.
+  - News before the open, after the close or on a weekend starts it at the next open.
+  - No feature uses a price from after the news. For the overnight studies, only articles already published
+    at the prediction time are used.
+- **Every move is measured against the market:** stock return minus SPY over the same window.
+- **Features:**
+  - price context (timing, recent returns, volatility, volume, the market)
+  - news content (VADER, Loughran-McDonald, FinBERT, headline type)
+  - the first reaction (study 1 only)
+  - daily market features and FinBERT embeddings (study 3)
+- **Models:**
+  - Studies 1–2: ridge, elastic net, LightGBM, random forest, MLP and a GRU on the last 12 bars.
+  - Study 3: ridge and LightGBM.
+- **Testing:**
+  - walk-forward 2020–2023
+  - a one-time 2024–2025 holdout
+  - a one-time 2026 test on data downloaded after the design was frozen
+  - naive baselines, and day-block bootstrap with Holm correction
+
+## Code layout
+
+```
+config.py             all shared settings, in eight labelled sections (no command-line arguments)
+build_data.py         1. download the data and build events, features and embeddings
+run_intraday.py       2. study 1: train, compare, report
+run_overnight.py      3. study 2: train, compare, report
+run_news_value.py     4. study 3 (main): MODE = dev / holdout / final_2026
+build_2026.py         data for the one-time 2026 test
+
+src/sentimove/
+  data/         Alpaca client, stock list, downloads, trading calendar, the 2026 copy
+  events/       articles -> news events (+ control times); targets (what happened next)
+  features/     price context, news content, FinBERT, daily market features, embeddings
+  models/       ridge, elastic net, LightGBM, random forest, MLP, GRU (one file each)
+  evaluation/   walk-forward splits, baselines, scores, "is the gain real?" (bootstrap + Holm)
+  studies/      studies 1-2 (train.py, holdout.py) and study 3 (news_value.py)
+  report/       tables and charts -> outputs/report/
+tests/          timing rules, no look-ahead, splits, models, report helpers
+notebooks/      results.ipynb: every result, from the saved CSVs
+outputs/        saved results (CSVs and charts; large forecast files are not in git)
+```
+
+A file-by-file reading guide is in [`AGENTS.md`](AGENTS.md).
+
+## Reproduce
 
 ```bash
 python3 -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env        # then paste your Alpaca API key and secret into .env
+pytest                      # about 10 seconds, no network
 ```
 
-## Run
+Then, in order. Each script has its few choices (which steps, which test) at its top.
 
-All settings are variables at the top of `config.py`. There are no command-line arguments.
+| Step | Command | Rough time (Apple M-series laptop) |
+|---|---|---|
+| Download and build the data | `python build_data.py` | download about 2 h (20,308 API calls at the rate limit); FinBERT and embeddings about 40 min |
+| Study 1 | `python run_intraday.py` | about 1 h for all six models |
+| Study 2 | `python run_overnight.py` | about 30 min |
+| Study 3, 2020–2023 | `python run_news_value.py` | about 40 min |
+| 2026 data | `python build_2026.py` | about 1 h |
 
-```bash
-python main.py
-pytest
-```
-
-The first stage, `test_pull`, checks what the Alpaca account really returns (old news, old bars,
-which price feed) before anything large is downloaded.
-
-## Status
-
-- [x] Alpaca client (paged, rate-limited, cached) and the test pull
-- [x] Full download: 100 stocks plus SPY, 2016–2025, news with exact times and 5-minute bars
-- [x] Events and targets: clock-start rules, round-up filter, merging, control rows
-- [x] Features (context vs news content) and naive baselines, walk-forward 2020–2023
-- [x] FinBERT scores for headlines and summaries
-- [x] Features split at publication time: before the news / news content / reaction so far
-- [x] Linear and tree models (ridge, elastic net, LightGBM, random forest) with significance tests
-- [x] Neural models (MLP, GRU on the last 12 bars)
-- [x] Report: tables and charts in `outputs/report/`
-- [x] One-time holdout run (2024–2025)
-- [x] News-value test: daily market features, FinBERT embeddings, nightly ranking (`scripts/news_value.py`)
-- [x] Side experiments (LLM scores, He (2023) replication, Qwen3 embeddings, fine-tuned FinBERT): tried, removed from the code
-- [x] 2026 download and one-time final test on Jan–Nov 2026
+The 2024–2025 holdout and the 2026 test refuse to run a second time (a `DONE` marker in their output folder),
+so their saved results are final. PyTorch and LightGBM cannot share one process on a Mac, so the code keeps
+them apart.
 
 ## Credits
 
-The evaluation approach (block bootstrap, Holm correction, leakage tests) follows the NewsGate
-course project by Vyom Shah, Harshil Patel and Harmit Patel. Not investment advice.
-
-## Results in short
-
-Full write-up with charts: [outputs/report/report.md](outputs/report/report.md). Score tables: `outputs/models/` (2020–2023) and `outputs/holdout/` (2024–2025).
-
-
-Six models (ridge, elastic net, LightGBM, random forest, MLP, GRU), walk-forward on 2020–2023, then one
-run on the untouched 2024–2025 holdout (43,733 news events).
-
-| | Walk-forward 2020–2023 | Holdout 2024–2025 |
-|---|---|---|
-| Direction, best AUROC (0.50 = coin flip) | 0.512 | 0.515 |
-| Size of move, baseline error | 0.4076 | 0.3679 |
-| Size of move, best model error (LightGBM, all features) | 0.3835 | 0.3517 |
-
-- Direction after news is not usefully predictable from sentiment, FinBERT, headline type or the price path.
-- The size of the move is predictable; most of that comes from timing and volatility, some from the first
-  price reaction, and a little from what the news says.
-- Stocks give back about 40% of their intraday peak by the close, with or without news.
-
-## Second study: overnight news, publication to the next open
-
-For news published outside trading hours (48,742 events in 2016–2023), predict the stock's move from
-its last price at publication to the next open, minus the market's move over the same window.
-Set `STUDY = "overnight"` in `config.py`; results go to `outputs/overnight/`.
-
-| LightGBM | Context only | Context + news content |
-|---|---|---|
-| Direction AUROC, walk-forward 2020–2023 | 0.551 | 0.577 |
-| Direction AUROC, holdout 2024–2025 | 0.552 | 0.559 |
-| Size error, walk-forward (baseline 0.5590) | 0.5389 | 0.5197 |
-| Size error, holdout (baseline 0.5727) | 0.5511 | 0.5286 |
-
-Size: what the news says helps in all six models, in development and in the holdout (2.7–5.2% less
-error in the holdout). Direction: four models beat the coin flip in the holdout, but the extra
-direction skill from news content seen in development did **not** hold up (no model's gain is
-significant in the holdout). Two traps were found and fixed on the way: overnight events merged articles
-published hours after the prediction time, and a stock's stale after-hours price made its catch-up
-with the market at the open look predictable. Holdout results: `outputs/holdout_overnight/` (run once).
-
-## Third study: what does the news add beyond prices? (overnight, with a 2026 final test)
-
-`scripts/news_value.py`, the same overnight question as above with a stronger price baseline:
-
-- **price:** the earlier context plus daily market features (momentum, RSI, moving averages, range,
-  distance from the 52-week high, usual gap, earnings timing, the stock's usual news move), see
-  `src/sentimove/market_features.py`.
-- **+ content:** the word-based scores of the headlines published by the prediction time.
-- **+ embeddings:** FinBERT's internal description of those headlines (768 numbers, averaged per
-  event, reduced to 32 by PCA fitted on training years only), from `scripts/embed_headlines.py`.
-
-Targets: direction, size of the move, and a **large move** (top 10% of training moves). Models: ridge
-and LightGBM. Three tests, each training only on earlier years: walk-forward 2020–2023 (28,494 events),
-the 2024–2025 holdout (16,000), and a **one-time final test on Jan–Nov 2026** (11,556), on data
-downloaded after the design was frozen (`scripts/download_2026.py`, `scripts/build_2026.py`).
-
-Error removed by adding the news (content + embeddings) to the price model, in % of the price model's
-error; **bold** = significant after the day-block bootstrap and Holm correction:
-
-| | 2020–2023 | 2024–2025 | 2026 |
-|---|---|---|---|
-| Size of move, ridge | **+2.0%** | **+3.9%** | **+2.6%** |
-| Size of move, LightGBM | **+1.6%** | **+1.3%** | **+1.7%** |
-| Large move, ridge | **+3.0%** | **+4.5%** | **+2.3%** |
-| Large move, LightGBM | +0.8% | +0.6% | **+1.1%** |
-| Direction, LightGBM | **+0.8%** | +0.2% | −0.5% (worse) |
-
-| LightGBM | 2020–2023 | 2024–2025 | 2026 |
-|---|---|---|---|
-| Large move AUROC, price → price + news | 0.833 → 0.833 | 0.841 → 0.844 | 0.773 → 0.777 |
-| Direction AUROC, price → price + news | 0.554 → 0.580 | 0.556 → 0.565 | 0.536 → 0.527 |
-| Nightly long/short, % per night, price → price + news | 0.21 → 0.49 | 0.24 → 0.38 | 0.24 → 0.21 |
-| Same, after 0.10% cost per leg | 0.01 → 0.29 | 0.04 → 0.18 | 0.04 → 0.01 |
-
-The nightly long/short buys the top 20% of each night's events by predicted chance of going up and
-sells the bottom 20%, measured on the move to the next open (nights with at least 10 events).
-
-**What holds up.** The news reliably helps predict **how big** the overnight move will be and **whether
-a large move is coming**, in all three test periods, including 2026, which nobody looked at while
-designing the study. The embeddings carry most of that gain. The daily market features help even more
-(+4% to +12% on size and large moves).
-
-**What does not.** Help on **direction** shrinks over time and is gone in 2026, where adding the news
-makes direction slightly worse. The nightly long/short made money before costs in every period, but
-its gain from news disappeared in 2026, and after costs nothing is left. After-hours spreads are wider
-than the cost assumed here, so even the earlier profits are optimistic.
-
-**Caveats.** Earnings dates come from earnings headlines in the news itself. The 2024–2025 holdout was
-run twice (before and after the market features were added); 2026 was run once (`outputs/news_value_2026/DONE`).
-Results cover 100 heavily traded US stocks.
-
-Results: `outputs/news_value/`, `outputs/news_value_holdout/`, `outputs/news_value_2026/`.
-
-## What did not help (removed from the code)
-
-These were tried on the overnight study, scored the same way as above, and did not help. Their code
-and results were removed to keep the repository to the three studies; they remain in the git history
-at commit `2c88e11` (`git show 2c88e11:scripts/<file>`).
-
-- **LLM headline scores** (gpt-oss-20b via Groq, five stocks): no gain over the existing content
-  scores (`scripts/llm_score.py`, `scripts/llm_experiment.py`).
-- **He (2023) headline-sentiment method** (word and phrase counts, LASSO / SVM, five stocks): works only
-  with same-day timing; with honest next-day timing its AUROC is 0.47–0.52, and every strategy loses
-  to buy-and-hold (`scripts/thesis_replication.py`).
-- **A bigger embedding model** (Qwen3-Embedding-0.6B, 5× FinBERT's size): ties FinBERT on 2020–2023.
-- **Fine-tuned FinBERT** (all weights trained on our three targets, one model per year): weaker than the
-  frozen embeddings and adds nothing on top of them; it overfits after one or two epochs
-  (`scripts/finetune_finbert.py`).
-
-Three different text models end at the same place, so with 100 stocks the headline signal looks used
-up; more stocks (more training events) is the main thing left that could change that.
+The evaluation approach (block bootstrap, Holm correction, leakage tests) follows the NewsGate course project
+by Vyom Shah, Harshil Patel and Harmit Patel. Not investment advice.

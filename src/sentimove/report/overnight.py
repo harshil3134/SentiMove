@@ -107,7 +107,7 @@ def section(out) -> str:
     """Markdown for the overnight study, or a short note if its results are not there yet."""
     dev_dir, hold_dir = config.OUTPUT_DIR / "overnight", config.OUTPUT_DIR / "holdout_overnight"
     if not (hold_dir / "dev_vs_holdout.csv").exists():
-        return "## 9. Second study: overnight news\n\nNot run yet (set `STUDY = \"overnight\"` in `config.py`).\n"
+        return "## 9. Second study: overnight news\n\nNot run yet (`python run_overnight.py`).\n"
     side = pd.read_csv(hold_dir / "dev_vs_holdout.csv").set_index(["task", "model", "features"])
     models = [m for m in MODEL_ORDER if ("direction", m, "context") in side.index]
     direction, size = side.loc["direction"], side.loc["size"]
