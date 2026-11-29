@@ -14,7 +14,7 @@ import pandas as pd
 
 import config
 from sentimove.evaluation.metrics import direction_scores
-from sentimove.features.build import CONTENT_AT_P, CONTEXT
+from sentimove.features.build import CONTENT_AT_PUBLICATION, CONTEXT
 from sentimove.report.build import BLUE, INK, INK_2, ORANGE, SURFACE, MODEL_ORDER, SESSION_LABEL, markdown, save, style
 
 SETS = ["context", "context+content"]
@@ -80,8 +80,8 @@ def _importance(out) -> tuple[str, pd.DataFrame]:
 
     train = load_rows("overnight", config.TRAIN_TICKERS)
     train = train[train["clock_start"] < pd.Timestamp(f"{max(config.TEST_YEARS)}-01-01", tz="UTC")]
-    columns = CONTEXT + CONTENT_AT_P
-    group = {**{c: "context" for c in CONTEXT}, **{c: "content" for c in CONTENT_AT_P}}
+    columns = CONTEXT + CONTENT_AT_PUBLICATION
+    group = {**{c: "context" for c in CONTEXT}, **{c: "content" for c in CONTENT_AT_PUBLICATION}}
     colour = {"context": BLUE, "content": ORANGE}
     fig, axes = plt.subplots(1, 2, figsize=(13, 5.4))
     shares = {}

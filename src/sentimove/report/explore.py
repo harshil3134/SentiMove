@@ -15,14 +15,14 @@ import numpy as np
 import pandas as pd
 
 import config
-from sentimove.features.build import CONTENT, CONTENT_AT_P, CONTEXT, REACTION, content
+from sentimove.features.build import CONTENT, CONTENT_AT_PUBLICATION, CONTEXT, REACTION, content
 from sentimove.features.sentiment import load_lm_words, score_headlines
 from sentimove.evaluation.splits import development_rows
 
 LM_WORDS = None
 STUDY_COLUMNS = {
     "intraday": {"features": "all", "columns": CONTEXT + CONTENT + REACTION, "content": CONTENT, "prefix": ""},
-    "overnight": {"features": "context+content", "columns": CONTEXT + CONTENT_AT_P, "content": CONTENT_AT_P, "prefix": "p_"},
+    "overnight": {"features": "context+content", "columns": CONTEXT + CONTENT_AT_PUBLICATION, "content": CONTENT_AT_PUBLICATION, "prefix": "p_"},
 }
 SHOW = ["vader", "lm_tone", "fb_pos", "fb_neg", "fb_neu", "fb_tone"]
 

@@ -39,10 +39,10 @@ CONTEXT = [
     "mkt_pre_ret_30", "mkt_since_prev_close",
 ]
 REACTION = ["react_ret", "react_mkt", "react_volume"]
-# CONTENT uses every article published up to the clock start. CONTENT_AT_P uses only the articles
+# CONTENT uses every article published up to the clock start. CONTENT_AT_PUBLICATION uses only the articles
 # already published at P. They differ for news outside trading hours, where every article between
 # the close and the next open shares one clock start: a study that predicts from P (overnight) must
-# use CONTENT_AT_P, or it would read later headlines that describe the move it is predicting.
+# use CONTENT_AT_PUBLICATION, or it would read later headlines that describe the move it is predicting.
 # The price path before the news, for the GRU: the last 12 bars closed by publication, oldest first,
 # each as (return over that bar in %, volume relative to a normal bar).
 N_STEPS = 12
@@ -54,7 +54,7 @@ CONTENT = [
     "fb_sum_tone", "sum_vader", "sum_lm_tone",                      # the summary; 0 when there is none (see has_summary)
     *[f"is_{name}" for name in HEADLINE_TYPES],
 ]
-CONTENT_AT_P = [f"p_{c}" for c in CONTENT]
+CONTENT_AT_PUBLICATION = [f"p_{c}" for c in CONTENT]
 
 
 def _last_closed(t: np.ndarray, moment: np.ndarray) -> np.ndarray:

@@ -33,7 +33,7 @@ from sentimove.data.calendar import to_ns
 from sentimove.data.final_2026 import use_final_paths
 from sentimove.evaluation.compare import day_block_bootstrap, holm, row_loss
 from sentimove.evaluation.metrics import direction_scores
-from sentimove.features.build import CONTENT_AT_P, CONTEXT, published_at
+from sentimove.features.build import CONTENT_AT_PUBLICATION, CONTEXT, published_at
 from sentimove.features.embeddings import load_all
 from sentimove.features.market import MARKET, market_features
 from sentimove.models import load
@@ -43,14 +43,14 @@ from sentimove.studies.train import fit_best, load_rows, split_plan
 OUT_DIRS = {"dev": "news_value", "holdout": "news_value_holdout", "final_2026": "news_value_2026"}
 EMB = [f"emb_{i:02d}" for i in range(config.NV_PCA)]
 SETS = {
-    "price (old)": CONTEXT,
+    "context only": CONTEXT,
     "price": CONTEXT + MARKET,
-    "price+content": CONTEXT + MARKET + CONTENT_AT_P,
+    "price+content": CONTEXT + MARKET + CONTENT_AT_PUBLICATION,
     "price+emb": CONTEXT + MARKET + EMB,
-    "price+content+emb": CONTEXT + MARKET + CONTENT_AT_P + EMB,
+    "price+content+emb": CONTEXT + MARKET + CONTENT_AT_PUBLICATION + EMB,
 }
 # (name, feature set being tested, feature set it must beat)
-COMPARE = [("market features", "price", "price (old)"), ("content", "price+content", "price"),
+COMPARE = [("market features", "price", "context only"), ("content", "price+content", "price"),
            ("embeddings", "price+emb", "price"), ("content+embeddings", "price+content+emb", "price"),
            ("embeddings over content", "price+content+emb", "price+content")]
 

@@ -19,7 +19,7 @@ import pandas as pd
 import config
 from sentimove.evaluation.baselines import direction_baselines, size_baselines
 from sentimove.evaluation.metrics import direction_scores, size_scores
-from sentimove.features.build import CONTENT, CONTENT_AT_P, CONTEXT, REACTION
+from sentimove.features.build import CONTENT, CONTENT_AT_PUBLICATION, CONTEXT, REACTION
 from sentimove.models import NEURAL, load
 from sentimove.models.base import TASKS, predict
 from sentimove.evaluation.splits import development_rows, holdout_split, walk_forward
@@ -45,9 +45,9 @@ STUDIES = {
     # News outside trading hours: from the last price known at publication to the next open.
     # Prediction made at publication, so the reaction features (publication -> clock start) are left
     # out: they ARE most of the target.
-    # Content comes only from articles already published at that moment (CONTENT_AT_P).
+    # Content comes only from articles already published at that moment (CONTENT_AT_PUBLICATION).
     "overnight": {"out": "overnight", "sessions": ("pre", "after"), "excess": "excess_to_open",
-                  "content": CONTENT_AT_P, "feature_sets": ["context", "context+content"]},
+                  "content": CONTENT_AT_PUBLICATION, "feature_sets": ["context", "context+content"]},
 }
 
 

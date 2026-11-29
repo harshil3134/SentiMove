@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 
 from sentimove.evaluation.metrics import direction_scores, size_scores
-from sentimove.features.build import CONTENT, CONTENT_AT_P, CONTEXT, REACTION, SEQUENCE_STEPS, content_at_publication, attention, build_ticker, content, price_context, price_path, timing
+from sentimove.features.build import CONTENT, CONTENT_AT_PUBLICATION, CONTEXT, REACTION, SEQUENCE_STEPS, content_at_publication, attention, build_ticker, content, price_context, price_path, timing
 from sentimove.data.calendar import build_calendar, to_ns
 from sentimove.features.sentiment import score_headlines
 from sentimove.evaluation.splits import development_rows, holdout_split, walk_forward
@@ -116,7 +116,7 @@ def test_build_ticker_has_every_feature_once():
     rows = pd.DataFrame({"ticker": "XYZ", "event_time": [et("2023-02-08 10:57")], "clock_start": [et("2023-02-08 11:00")],
                          "session": ["regular"], "article_ids": [[1]], "n_followups": 0, "n_articles": 1, "is_control": False, "ret_60": [0.1]})
     table = build_ticker(rows, news, bars, spy, cal, LM)
-    assert table.columns.is_unique and set(CONTEXT + CONTENT + CONTENT_AT_P + REACTION) <= set(table.columns)
+    assert table.columns.is_unique and set(CONTEXT + CONTENT + CONTENT_AT_PUBLICATION + REACTION) <= set(table.columns)
     assert table["minutes_since_open"].iloc[0] == 90 and table["news_1h"].iloc[0] == 0   # its own article is not "earlier"
     assert np.isclose(table["delay_hours"].iloc[0], 0.05)
 
@@ -200,7 +200,7 @@ def test_overnight_target_measures_the_market_over_the_stock_window():
     assert np.isclose(out["to_open"], (opened(bars) / close(bars, "2023-02-08 16:25") - 1) * 100)
     assert np.isclose(out["to_open_mkt"], (opened(spy) / close(spy, "2023-02-08 16:25") - 1) * 100)
     assert np.isclose(out["excess_to_open"], out["to_open"] - out["to_open_mkt"])
-    assert not {"to_open", "to_open_mkt", "excess_to_open", "stale_hours"} & set(CONTEXT + CONTENT + CONTENT_AT_P + REACTION)
+    assert not {"to_open", "to_open_mkt", "excess_to_open", "stale_hours"} & set(CONTEXT + CONTENT + CONTENT_AT_PUBLICATION + REACTION)
 
 
 def test_content_at_publication_ignores_later_articles():
@@ -212,7 +212,7 @@ def test_content_at_publication_ignores_later_articles():
     rows = pd.DataFrame({"article_ids": [[1, 2]], "n_articles": [2], "event_time": [et("2023-02-08 16:30")],
                          "clock_start": [et("2023-02-09 09:30")]})
     full, at_p = content(rows, news, LM), content_at_publication(rows, news, LM)
-    assert list(at_p.columns) == CONTENT_AT_P
+    assert list(at_p.columns) == CONTENT_AT_PUBLICATION
     assert at_p["p_n_articles"].iloc[0] == 1 and at_p["p_is_reactive"].iloc[0] == 0
     assert full["is_reactive"].iloc[0] == 0.5                              # the clock-start view does see article 2
 
@@ -220,5 +220,5 @@ def test_content_at_publication_ignores_later_articles():
 def test_overnight_study_uses_content_known_at_publication():
     from sentimove.studies.train import feature_columns
     overnight = feature_columns("overnight", "context+content")
-    assert set(CONTENT_AT_P) <= set(overnight) and not set(CONTENT) & set(overnight) and not set(REACTION) & set(overnight)
+    assert set(CONTENT_AT_PUBLICATION) <= set(overnight) and not set(CONTENT) & set(overnight) and not set(REACTION) & set(overnight)
     assert feature_columns("intraday", "all") == CONTEXT + CONTENT + REACTION
