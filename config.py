@@ -4,7 +4,7 @@ Each entry point (build_data.py, run_intraday.py, run_overnight.py, run_news_val
 keeps its few run choices (which steps, which test) at its own top; everything else lives here.
 
 Sections: 1 folders and files · 2 stocks and dates · 3 Alpaca download · 4 news events ·
-5 features · 6 testing (shared by all studies) · 7 studies 1 and 2 · 8 study 3 (news value)
+5 features · 6 testing (shared by all studies) · 7 studies 1 and 2 · 8 study 3 (news value) · 10 all-news design
 """
 
 from pathlib import Path
@@ -76,3 +76,8 @@ NV_LARGE_PCT = 90                        # "large move" = above this percentile 
 NV_RANK_SHARE = 0.2                      # nightly ranking: long the top 20%, short the bottom 20%
 NV_MIN_PER_NIGHT = 10                    # nights with fewer events are skipped by the ranking
 NV_COST_PCT = 0.10                       # trading cost per leg, round trip, in % (5 bp in + 5 bp out)
+
+# ================================================================ 10. all-news design (features/articles.py, studies/all_news.py)
+ALL_NEWS_DIR = DATA_DIR / "final_2026" / "all_news"   # article table and the two study tables
+SNAPSHOT_TIME = "09:00"                  # overnight: one forecast per stock per morning, from all news since the close
+BETA_DAYS = 250                          # trailing trading days used to estimate each stock's beta to SPY

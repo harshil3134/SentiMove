@@ -114,8 +114,9 @@ def loss_rows(task: str, part: pd.DataFrame) -> np.ndarray:
     return row_loss("direction", part.assign(direction=part["label"]))
 
 
-def score(preds: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Scores per task / model / feature set, and the bootstrap comparisons of COMPARE."""
+def score(preds: pd.DataFrame, compare: list | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Scores per task / model / feature set, and the bootstrap comparisons of `compare` (default COMPARE;
+    a comparison is skipped where either feature set was not run)."""
     metrics = []
     for (task, model, features), part in preds.groupby(["task", "model", "features"]):
         row = {"task": task, "model": model, "features": features, "n": len(part)}
@@ -128,7 +129,9 @@ def score(preds: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     for (task, model), part in preds.groupby(["task", "model"]):
         losses = {f: pd.Series(loss_rows(task, p), index=p["row"].to_numpy()).sort_index() for f, p in part.groupby("features")}
         days = part.drop_duplicates("row").set_index("row").sort_index()["clock_start"].dt.normalize().to_numpy()
-        for label, new, old in COMPARE:
+        for label, new, old in compare or COMPARE:
+            if new not in losses or old not in losses:
+                continue
             result = day_block_bootstrap((losses[old] - losses[new]).to_numpy(), days, config.BOOTSTRAP_SAMPLES, config.SEED)
             comparisons.append({"task": task, "model": model, "comparison": label, "gain_pct": 100 * result["gain"] / losses[old].mean(), **result})
     comparisons = pd.DataFrame(comparisons)
