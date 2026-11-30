@@ -1,0 +1,91 @@
+period,design,target,task,gain_pct,real
+2020–2023,forecast,excess,direction,0.46,True
+2020–2023,forecast,excess,large,-0.14,False
+2020–2023,forecast,excess,size,0.07,False
+2020–2023,explain,excess,direction,4.58,True
+2020–2023,explain,excess,large,7.07,True
+2020–2023,explain,excess,size,5.56,True
+2020–2023,intraday,excess,direction,0.06,False
+2020–2023,intraday,excess,large,0.55,True
+2020–2023,intraday,excess,size,0.57,True
+2020–2023,forecast,beta,direction,0.37,True
+2020–2023,forecast,beta,large,-0.01,False
+2020–2023,forecast,beta,size,0.17,False
+2020–2023,forecast,raw,direction,0.4,True
+2020–2023,forecast,raw,large,0.3,False
+2020–2023,forecast,raw,size,-0.09,False
+2020–2023,explain,beta,direction,4.66,True
+2020–2023,explain,beta,large,8.32,True
+2020–2023,explain,beta,size,5.89,True
+2020–2023,explain,raw,direction,3.34,True
+2020–2023,explain,raw,large,3.71,True
+2020–2023,explain,raw,size,3.88,True
+2020–2023,intraday,beta,direction,0.06,False
+2020–2023,intraday,beta,large,0.67,True
+2020–2023,intraday,beta,size,0.57,True
+2020–2023,intraday,raw,direction,-0.03,False
+2020–2023,intraday,raw,large,-0.63,False
+2020–2023,intraday,raw,size,0.04,False
+2020–2023,explain (no reaction articles),excess,direction,4.23,True
+2020–2023,explain (no reaction articles),excess,large,4.88,True
+2020–2023,explain (no reaction articles),excess,size,4.77,True
+2024–2025,forecast,excess,direction,0.14,False
+2024–2025,forecast,excess,large,0.14,False
+2024–2025,forecast,excess,size,0.67,True
+2024–2025,explain,excess,direction,2.8,True
+2024–2025,explain,excess,large,8.37,True
+2024–2025,explain,excess,size,7.8,True
+2024–2025,intraday,excess,direction,0.08,False
+2024–2025,intraday,excess,large,1.13,True
+2024–2025,intraday,excess,size,0.75,True
+2024–2025,forecast,beta,direction,0.28,True
+2024–2025,forecast,beta,large,0.4,False
+2024–2025,forecast,beta,size,0.82,True
+2024–2025,forecast,raw,direction,-0.04,False
+2024–2025,forecast,raw,large,-1.18,False
+2024–2025,forecast,raw,size,0.48,True
+2024–2025,explain,beta,direction,3.4,True
+2024–2025,explain,beta,large,9.99,True
+2024–2025,explain,beta,size,8.08,True
+2024–2025,explain,raw,direction,2.65,True
+2024–2025,explain,raw,large,9.2,True
+2024–2025,explain,raw,size,6.02,True
+2024–2025,intraday,beta,direction,0.07,False
+2024–2025,intraday,beta,large,1.61,True
+2024–2025,intraday,beta,size,0.76,True
+2024–2025,intraday,raw,direction,0.08,False
+2024–2025,intraday,raw,large,0.25,False
+2024–2025,intraday,raw,size,0.24,True
+2024–2025,explain (no reaction articles),excess,direction,2.48,True
+2024–2025,explain (no reaction articles),excess,large,9.33,True
+2024–2025,explain (no reaction articles),excess,size,7.93,True
+2026,forecast,excess,direction,-0.16,False
+2026,forecast,excess,large,0.7,False
+2026,forecast,excess,size,0.38,False
+2026,explain,excess,direction,-0.67,False
+2026,explain,excess,large,2.43,False
+2026,explain,excess,size,2.66,True
+2026,intraday,excess,direction,0.0,False
+2026,intraday,excess,large,-0.36,False
+2026,intraday,excess,size,0.06,False
+2026,forecast,beta,direction,-0.06,False
+2026,forecast,beta,large,0.84,True
+2026,forecast,beta,size,0.78,True
+2026,forecast,raw,direction,-0.46,False
+2026,forecast,raw,large,0.87,True
+2026,forecast,raw,size,0.53,True
+2026,explain,beta,direction,-0.23,False
+2026,explain,beta,large,4.96,True
+2026,explain,beta,size,3.02,True
+2026,explain,raw,direction,0.37,False
+2026,explain,raw,large,4.89,True
+2026,explain,raw,size,2.69,True
+2026,intraday,beta,direction,0.06,False
+2026,intraday,beta,large,-0.15,False
+2026,intraday,beta,size,0.28,False
+2026,intraday,raw,direction,-0.02,False
+2026,intraday,raw,large,-0.1,False
+2026,intraday,raw,size,-0.05,False
+2026,explain (no reaction articles),excess,direction,-0.75,False
+2026,explain (no reaction articles),excess,large,1.73,False
+2026,explain (no reaction articles),excess,size,2.08,True

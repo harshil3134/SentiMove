@@ -1,0 +1,31 @@
+period,design,target,price,price + news
+2020–2023,explain,beta,0.8148,0.8569
+2020–2023,explain,excess,0.8152,0.8478
+2020–2023,explain,raw,0.8241,0.8401
+2020–2023,explain (no reaction articles),excess,0.8151,0.8375
+2020–2023,forecast,beta,0.8028,0.802
+2020–2023,forecast,excess,0.8087,0.8056
+2020–2023,forecast,raw,0.8089,0.8122
+2020–2023,intraday,beta,0.8202,0.8245
+2020–2023,intraday,excess,0.8246,0.8279
+2020–2023,intraday,raw,0.8145,0.8125
+2024–2025,explain,beta,0.832,0.8754
+2024–2025,explain,excess,0.8282,0.8651
+2024–2025,explain,raw,0.8355,0.8751
+2024–2025,explain (no reaction articles),excess,0.8279,0.8627
+2024–2025,forecast,beta,0.8466,0.8477
+2024–2025,forecast,excess,0.8508,0.8502
+2024–2025,forecast,raw,0.8486,0.8433
+2024–2025,intraday,beta,0.8165,0.8242
+2024–2025,intraday,excess,0.8157,0.8222
+2024–2025,intraday,raw,0.8191,0.8214
+2026,explain,beta,0.8041,0.819
+2026,explain,excess,0.7953,0.8014
+2026,explain,raw,0.8422,0.8544
+2026,explain (no reaction articles),excess,0.7944,0.7951
+2026,forecast,beta,0.7824,0.7896
+2026,forecast,excess,0.7767,0.782
+2026,forecast,raw,0.7859,0.7919
+2026,intraday,beta,0.8211,0.8226
+2026,intraday,excess,0.8192,0.8193
+2026,intraday,raw,0.8229,0.8229

@@ -312,3 +312,26 @@ def run(mode: str = "dev") -> None:
         marker.write_text(f"run on {pd.Timestamp.now():%Y-%m-%d %H:%M}\n")
     c = pd.concat(comparisons)
     print(c[c["rows"] == "all"][["design", "target", "task", "model", "comparison", "gain_pct", "p_holm", "real"]].round(3).to_string(index=False))
+
+
+def timing_check(first: str = "2020-01-01", last: str = "2024-01-01") -> pd.DataFrame:
+    """During trading hours: how well the tone of a news burst lines up with the stock's move in windows
+    before and after publication (AUROC; 0.50 = unrelated). Development years only.
+    Writes outputs/all_news_dev/intraday_timing.csv."""
+    from sklearn.metrics import roc_auc_score
+    use_final_paths()
+    table = pd.read_parquet(config.ALL_NEWS_DIR / "intraday.parquet")
+    table = table[(table["clock_start"] >= pd.Timestamp(first, tz="UTC")) & (table["clock_start"] < pd.Timestamp(last, tz="UTC"))
+                  & table["b_fb_tone"].notna()]
+    rows = []
+    for col, label in [("pre_ret_30", "30 minutes before publication"), ("pre_ret_5", "5 minutes before publication"),
+                       ("react_ret", "publication to the next 5-minute bar"), ("I_excess", "the next 60 minutes (vs the market)")]:
+        d = table.dropna(subset=[col])
+        d = d[d[col] != 0]
+        strong = d[d["b_fb_tone"].abs() > 0.8]
+        rows.append({"window": label, "events": len(d), "auroc_all": roc_auc_score(d[col] > 0, d["b_fb_tone"]),
+                     "auroc_strong_tone": roc_auc_score(strong[col] > 0, strong["b_fb_tone"])})
+    out = pd.DataFrame(rows)
+    (config.OUTPUT_DIR / "all_news_dev").mkdir(parents=True, exist_ok=True)
+    out.round(4).to_csv(config.OUTPUT_DIR / "all_news_dev" / "intraday_timing.csv", index=False)
+    return out

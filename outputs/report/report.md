@@ -283,6 +283,93 @@ The nightly long/short buys the top 20% of each night's events by predicted chan
 the bottom 20%, measured on the move to the next open (nights with at least 10 events).
 After-hours spreads are wider than the cost assumed, so even the profits before 2026 are optimistic.
 
+
+## 11. Fourth study: every relevant article (the all-news design)
+
+A hand check of the data showed that studies 2 and 3 read only the first headline after the close (99.5%
+of overnight events), often one not about the company, while the target held the reaction to every later
+headline. Study 4 reads every relevant article known at the moment of prediction, after a relevance
+filter (company named or only this stock tagged; filler, round-ups and other companies' news removed).
+
+- **Explain:** all news since the close; the move from the close to the open. It measures how much of the
+  overnight move the news accounts for. It is not a forecast.
+- **Forecast:** the same news, plus prices up to 9:00; the move from 9:00 to the open. An honest forecast.
+- **Intraday:** each news burst during trading, plus the day's earlier news; the next 60 minutes.
+
+LightGBM, trained only on earlier years. The 2024–2025 and 2026 runs repeat periods that studies 1–3 had
+already used.
+
+![](fig14_all_news_direction.png)
+
+Direction AUROC, price model → price + all news:
+
+| design | target | 2020–2023 | 2024–2025 | 2026 |
+|---|---|---|---|---|
+| Explain: close → open | minus SPY | 0.527 → 0.629 | 0.537 → 0.603 | 0.534 → 0.547 |
+| Explain: close → open | minus beta × SPY | 0.532 → 0.633 | 0.540 → 0.612 | 0.538 → 0.556 |
+| Explain: close → open | raw move | 0.528 → 0.612 | 0.520 → 0.595 | 0.536 → 0.555 |
+| Forecast: 9:00 → open | minus SPY | 0.575 → 0.588 | 0.576 → 0.580 | 0.538 → 0.537 |
+| Forecast: 9:00 → open | minus beta × SPY | 0.571 → 0.580 | 0.576 → 0.583 | 0.537 → 0.537 |
+| Forecast: 9:00 → open | raw move | 0.599 → 0.606 | 0.590 → 0.586 | 0.550 → 0.543 |
+| Intraday: next 60 min | minus SPY | 0.503 → 0.507 | 0.497 → 0.502 | 0.502 → 0.507 |
+| Intraday: next 60 min | minus beta × SPY | 0.503 → 0.505 | 0.504 → 0.508 | 0.497 → 0.507 |
+| Intraday: next 60 min | raw move | 0.511 → 0.508 | 0.503 → 0.509 | 0.503 → 0.500 |
+| explain (no reaction articles) | minus SPY | 0.528 → 0.626 | 0.540 → 0.597 | 0.535 → 0.546 |
+
+Large-move AUROC, price model → price + all news:
+
+| design | target | 2020–2023 | 2024–2025 | 2026 |
+|---|---|---|---|---|
+| Explain: close → open | minus SPY | 0.815 → 0.848 | 0.828 → 0.865 | 0.795 → 0.801 |
+| Explain: close → open | minus beta × SPY | 0.815 → 0.857 | 0.832 → 0.875 | 0.804 → 0.819 |
+| Explain: close → open | raw move | 0.824 → 0.840 | 0.835 → 0.875 | 0.842 → 0.854 |
+| Forecast: 9:00 → open | minus SPY | 0.809 → 0.806 | 0.851 → 0.850 | 0.777 → 0.782 |
+| Forecast: 9:00 → open | minus beta × SPY | 0.803 → 0.802 | 0.847 → 0.848 | 0.782 → 0.790 |
+| Forecast: 9:00 → open | raw move | 0.809 → 0.812 | 0.849 → 0.843 | 0.786 → 0.792 |
+| Intraday: next 60 min | minus SPY | 0.825 → 0.828 | 0.816 → 0.822 | 0.819 → 0.819 |
+| Intraday: next 60 min | minus beta × SPY | 0.820 → 0.825 | 0.817 → 0.824 | 0.821 → 0.823 |
+| Intraday: next 60 min | raw move | 0.815 → 0.813 | 0.819 → 0.821 | 0.823 → 0.823 |
+
+Error removed by adding the news (minus SPY; ✓ = significant after the day-block bootstrap and Holm):
+
+| design | task | 2020–2023 | 2024–2025 | 2026 |
+|---|---|---|---|---|
+| Explain: close → open | direction | +4.6% ✓ | +2.8% ✓ | -0.7% |
+| Explain: close → open | large | +7.1% ✓ | +8.4% ✓ | +2.4% |
+| Explain: close → open | size | +5.6% ✓ | +7.8% ✓ | +2.7% ✓ |
+| Forecast: 9:00 → open | direction | +0.5% ✓ | +0.1% | -0.2% |
+| Forecast: 9:00 → open | large | -0.1% | +0.1% | +0.7% |
+| Forecast: 9:00 → open | size | +0.1% | +0.7% ✓ | +0.4% |
+| Intraday: next 60 min | direction | +0.1% | +0.1% | +0.0% |
+| Intraday: next 60 min | large | +0.6% ✓ | +1.1% ✓ | -0.4% |
+| Intraday: next 60 min | size | +0.6% ✓ | +0.7% ✓ | +0.1% |
+| explain (no reaction articles) | direction | +4.2% ✓ | +2.5% ✓ | -0.8% |
+| explain (no reaction articles) | large | +4.9% ✓ | +9.3% ✓ | +1.7% |
+| explain (no reaction articles) | size | +4.8% ✓ | +7.9% ✓ | +2.1% ✓ |
+
+- With every relevant article, news explains a far larger part of the overnight move than in study 3
+  (direction AUROC about 0.63, against 0.58). This holds without articles that report the move itself,
+  and is strongest when the market is removed with beta × SPY.
+- By 9:00 am pre-market trading has absorbed most of it, so the forecast design gains little.
+- 2026 is weaker: the news feed changed (39% of 2026 articles stamped at exactly :01 or :31 past the hour,
+  against 6% in 2025, and twice as many stock-mornings with news).
+
+### During trading hours: why news does not predict the next hour
+
+![](fig15_intraday_timing.png)
+
+| window | events | auroc_all | auroc_strong_tone |
+|---|---|---|---|
+| 30 minutes before publication | 36,038 | 0.523 | 0.548 |
+| 5 minutes before publication | 35,588 | 0.519 | 0.541 |
+| publication to the next 5-minute bar | 35,656 | 0.513 | 0.525 |
+| the next 60 minutes (vs the market) | 32,954 | 0.502 | 0.5 |
+
+Headline tone lines up best with the price move in the 30 minutes **before** the article was published,
+and not at all with the hour after. Benzinga often reports an event (a press release, an analyst note) a
+few minutes after it came out, and the market has reacted by then. Overnight, the market is closed when
+the news arrives, so its effect is still ahead and can be measured.
+
 ## Limits
 
 - Results are for 100 heavily traded stocks; thinly traded stocks may behave differently.

@@ -145,14 +145,18 @@ Study 4 (`run_all_news.py`, `src/sentimove/studies/all_news.py`) fixes both:
   9:00, so the forecast design gains little, and the nightly long/short earns about 0% after costs
   in 2024–2026.
 - **During trading hours, news does not predict the next hour's direction,** even with the whole day's
-  articles. It helps a little with size.
+  articles; it helps a little with size. The reason is timing. Headline tone lines up best with the
+  price move in the 30 minutes **before** publication (AUROC 0.548 for strongly worded headlines), less
+  with the first minutes after it (0.525), and not at all with the next hour (0.499). Benzinga often
+  reports an event a few minutes after the market has already reacted. Overnight, the market is closed
+  when news arrives, so the effect is still ahead and measurable.
 - **2026 is weaker because the news feed changed.** 39% of 2026 articles are stamped at exactly :01 or
   :31 past the hour (6% in 2025), and the number of stock-mornings with news nearly doubled while
   earnings articles per morning fell. The model trained on 2016–2025 faces thinner, machine-made news.
 - The explain design's nightly long/short (about 1.4% a night) is **not** a trading result: it uses news
   published during the move it measures.
 
-Results: `outputs/all_news_dev/`, `outputs/all_news_holdout/`, `outputs/all_news_final_2026/`.
+Results: `outputs/all_news_dev/` (with `intraday_timing.csv`), `outputs/all_news_holdout/`, `outputs/all_news_final_2026/`; report section 11 and figures 14–15 in `outputs/report/`.
 
 ## How it works
 
