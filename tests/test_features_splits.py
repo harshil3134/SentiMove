@@ -238,3 +238,24 @@ def test_relevance_filter_keeps_company_news_and_drops_filler_roundups_and_other
     assert out["relevant"].tolist() == [True, True, False, False, False, True]
     assert out.loc[5, "reactive"] and out.loc[2, "filler"] and out.loc[3, "roundup"]
     assert out["weight"].tolist() == [1, 1, 1, 0.5, 0.5, 1]
+
+
+def test_all_news_aggregate_weights_tones_and_counts_every_article():
+    from sentimove.studies.all_news import aggregate, mean_embeddings
+    t0 = pd.Timestamp("2026-11-09 08:00", tz="UTC")
+    art = pd.DataFrame({"id": [1, 2, 3], "created_at": [t0, t0 + pd.Timedelta(hours=1, minutes=30), t0],
+                        "weight": [1.0, 0.5, 1.0], "single": [1.0, 0.0, 1.0], "reactive": [False, True, False],
+                        "vader": [0.5, -0.5, 0.0], "lm_tone": 0.0, "lm_uncertain": 0.0, "fb_tone": [0.8, -0.4, 0.2],
+                        "fb_neutral": 0.1, "has_summary": 0.0, "is_newsdesk": 0.0})
+    from sentimove.features.articles import TYPE_COLUMNS
+    for c in TYPE_COLUMNS:
+        art[c] = 0.0
+    group = np.array([0, 0, 1])
+    cutoff = np.array([to_ns([t0 + pd.Timedelta(hours=2)])[0]] * 2)
+    out = aggregate(art, group, 3, cutoff, "n_")
+    assert out.loc[0, "n_articles"] == 2 and out.loc[2, "n_articles"] == 0          # an empty group gets zero counts
+    assert np.isclose(out.loc[0, "n_fb_tone"], (0.8 * 1 + -0.4 * 0.5) / 1.5)        # weighted by relevance
+    assert out.loc[0, "n_fb_tone_min"] == -0.4 and out.loc[0, "n_last_hour"] == 1 and out.loc[0, "n_reactive"] == 1
+    assert np.isclose(out.loc[0, "n_hours_since_first"], 2.0)
+    emb = mean_embeddings(art, group, 3, np.array([1, 2, 3]), np.array([[1.0, 0.0], [0.0, 1.0], [2.0, 2.0]], dtype=np.float16))
+    assert np.allclose(emb[0].astype(float), [1 / 1.5, 0.5 / 1.5], atol=1e-3) and np.isnan(emb[2]).all()
