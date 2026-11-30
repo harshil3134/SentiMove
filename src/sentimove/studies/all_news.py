@@ -213,14 +213,13 @@ COMPARE = [("news", "price+news", "price"), ("news+embeddings", "price+news+emb"
            ("embeddings over news", "price+news+emb", "price+news")]
 
 
-def load_design(design: str, target: str, holdout: bool) -> tuple[pd.DataFrame, np.ndarray, dict]:
+def load_design(design: str, target: str, before: str) -> tuple[pd.DataFrame, np.ndarray, dict]:
+    """Rows of one design with a target, clock start before `before`, plus their mean embeddings and feature sets."""
     table_name, prefix, price, news = DESIGNS[design]
     table = pd.read_parquet(config.ALL_NEWS_DIR / f"{table_name}.parquet")
     emb = np.load(config.ALL_NEWS_DIR / f"{table_name}_emb.npy")
     signed = table[f"{prefix}_{target}"]
-    keep = signed.notna().to_numpy()
-    if not holdout:
-        keep &= (table["clock_start"] < pd.Timestamp(config.HOLDOUT_START, tz="UTC")).to_numpy()
+    keep = signed.notna().to_numpy() & (table["clock_start"] < pd.Timestamp(before, tz="UTC")).to_numpy()
     table, emb = table[keep].reset_index(drop=True), emb[keep]
     table["excess_to_open"] = table[f"{prefix}_{target}"]           # the column ranking() reads: the signed move
     table["direction"] = (table["excess_to_open"] > 0).astype(float)
@@ -238,15 +237,12 @@ def run_design(design: str, target: str, mode: str, models: list[str], set_names
     """Forecasts for one design and target. mode "dev" = walk-forward 2020-2023; "holdout" = train before 2024,
     test 2024-2025; "final_2026" = train before 2026, test 2026."""
     use_final_paths()
-    if mode == "holdout":
-        config.HOLDOUT_START = "2024-01-01"
-    table, emb, sets = load_design(design, target, holdout=mode != "dev")
-    if mode == "holdout":
-        table = table[table["clock_start"] < pd.Timestamp(FINAL_START, tz="UTC")].reset_index(drop=True)
-        emb = emb[table["row"].to_numpy()]
-        table["row"] = table.index
+    # dev: only years before the 2024 holdout; holdout: train before 2024, test 2024-2025; final_2026: test 2026
+    before, test_from = {"dev": ("2024-01-01", None), "holdout": (FINAL_START, "2024-01-01"),
+                         "final_2026": ("2100-01-01", FINAL_START)}[mode]
+    table, emb, sets = load_design(design, target, before)
     sets = {k: v for k, v in sets.items() if set_names is None or k in set_names}
-    plan = walk_forward(table, config.TEST_YEARS) if mode == "dev" else holdout_split(table, config.HOLDOUT_START)
+    plan = walk_forward(table, config.TEST_YEARS) if mode == "dev" else holdout_split(table, test_from)
     preds = []
     for year, train_idx, test_idx in plan:
         both = np.concatenate([train_idx, test_idx])
