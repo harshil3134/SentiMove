@@ -48,3 +48,14 @@ notebooks/*
 
 # data bundles shared outside git
 *.zip
+!outputs/all_news_dev/
+outputs/all_news_dev/*
+!outputs/all_news_dev/*.csv
+!outputs/all_news_holdout/
+outputs/all_news_holdout/*
+!outputs/all_news_holdout/*.csv
+!outputs/all_news_holdout/DONE
+!outputs/all_news_final_2026/
+outputs/all_news_final_2026/*
+!outputs/all_news_final_2026/*.csv
+!outputs/all_news_final_2026/DONE

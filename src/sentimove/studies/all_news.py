@@ -117,10 +117,16 @@ def three_targets(frame: pd.DataFrame, own: str, mkt: str, beta: np.ndarray, nam
 
 
 # ------------------------------------------------------------------ the two tables
-def build() -> None:
-    """Build the overnight and intraday tables (and their mean embeddings) into config.ALL_NEWS_DIR."""
+def build(exclude_reactive: bool = False) -> None:
+    """Build the overnight and intraday tables (and their mean embeddings) into config.ALL_NEWS_DIR.
+    exclude_reactive=True leaves out articles that report a price move already made ("shares slide after
+    hours"): a robustness check, since their tone gives away the move the explain design measures.
+    Those tables are saved with the suffix "_noreact"."""
     use_final_paths()
     articles = pd.read_parquet(config.ALL_NEWS_DIR / "articles.parquet")
+    if exclude_reactive:
+        articles = articles[~articles["reactive"]].reset_index(drop=True)
+    suffix = "_noreact" if exclude_reactive else ""
     market = pd.read_parquet(config.BARS_DIR / f"{config.MARKET_SYMBOL}.parquet").sort_values("t")
     calendar = build_calendar(market)
     market_regular = regular_bars(market, calendar)
@@ -196,9 +202,9 @@ def build() -> None:
             print(f"  {i + 1} tickers", flush=True)
     for name, parts, embs in [("overnight", night_parts, night_emb), ("intraday", day_parts, day_emb)]:
         table = pd.concat(parts, ignore_index=True)
-        table.to_parquet(config.ALL_NEWS_DIR / f"{name}.parquet", index=False)
-        np.save(config.ALL_NEWS_DIR / f"{name}_emb.npy", np.concatenate(embs))
-        print(f"  {name}: {len(table):,} rows -> {config.ALL_NEWS_DIR / name}.parquet", flush=True)
+        table.to_parquet(config.ALL_NEWS_DIR / f"{name}{suffix}.parquet", index=False)
+        np.save(config.ALL_NEWS_DIR / f"{name}{suffix}_emb.npy", np.concatenate(embs))
+        print(f"  {name}{suffix}: {len(table):,} rows -> {config.ALL_NEWS_DIR / name}{suffix}.parquet", flush=True)
 
 
 # ------------------------------------------------------------------ studies
@@ -213,11 +219,11 @@ COMPARE = [("news", "price+news", "price"), ("news+embeddings", "price+news+emb"
            ("embeddings over news", "price+news+emb", "price+news")]
 
 
-def load_design(design: str, target: str, before: str) -> tuple[pd.DataFrame, np.ndarray, dict]:
+def load_design(design: str, target: str, before: str, suffix: str = "") -> tuple[pd.DataFrame, np.ndarray, dict]:
     """Rows of one design with a target, clock start before `before`, plus their mean embeddings and feature sets."""
     table_name, prefix, price, news = DESIGNS[design]
-    table = pd.read_parquet(config.ALL_NEWS_DIR / f"{table_name}.parquet")
-    emb = np.load(config.ALL_NEWS_DIR / f"{table_name}_emb.npy")
+    table = pd.read_parquet(config.ALL_NEWS_DIR / f"{table_name}{suffix}.parquet")
+    emb = np.load(config.ALL_NEWS_DIR / f"{table_name}{suffix}_emb.npy")
     signed = table[f"{prefix}_{target}"]
     keep = signed.notna().to_numpy() & (table["clock_start"] < pd.Timestamp(before, tz="UTC")).to_numpy()
     table, emb = table[keep].reset_index(drop=True), emb[keep]
@@ -233,14 +239,15 @@ def load_design(design: str, target: str, before: str) -> tuple[pd.DataFrame, np
     return table, emb, sets
 
 
-def run_design(design: str, target: str, mode: str, models: list[str], set_names: list[str] | None = None) -> pd.DataFrame:
+def run_design(design: str, target: str, mode: str, models: list[str], set_names: list[str] | None = None,
+               suffix: str = "") -> pd.DataFrame:
     """Forecasts for one design and target. mode "dev" = walk-forward 2020-2023; "holdout" = train before 2024,
     test 2024-2025; "final_2026" = train before 2026, test 2026."""
     use_final_paths()
     # dev: only years before the 2024 holdout; holdout: train before 2024, test 2024-2025; final_2026: test 2026
     before, test_from = {"dev": ("2024-01-01", None), "holdout": (FINAL_START, "2024-01-01"),
                          "final_2026": ("2100-01-01", FINAL_START)}[mode]
-    table, emb, sets = load_design(design, target, before)
+    table, emb, sets = load_design(design, target, before, suffix)
     sets = {k: v for k, v in sets.items() if set_names is None or k in set_names}
     plan = walk_forward(table, config.TEST_YEARS) if mode == "dev" else holdout_split(table, test_from)
     preds = []
@@ -282,16 +289,17 @@ def run(mode: str = "dev") -> None:
         raise SystemExit(f"This test was already run ({marker.read_text().strip()}); read the results in {out}")
     out.mkdir(parents=True, exist_ok=True)
     metrics, comparisons, ranks = [], [], []
-    plan = [(d, "excess", config.NV_MODELS, None) for d in DESIGNS]
-    plan += [(d, t, ["lightgbm"], ["price", "price+news+emb"]) for d in DESIGNS for t in ("beta", "raw")]
-    for design, target, models, set_names in plan:
-        preds = run_design(design, target, mode, models, set_names)
+    plan = [(d, "excess", config.NV_MODELS, None, "") for d in DESIGNS]
+    plan += [(d, t, ["lightgbm"], ["price", "price+news+emb"], "") for d in DESIGNS for t in ("beta", "raw")]
+    plan += [("explain", "excess", ["lightgbm"], ["price", "price+news+emb"], "_noreact")]   # robustness: no "shares slide" articles
+    for design, target, models, set_names, suffix in plan:
+        preds = run_design(design, target, mode, models, set_names, suffix)
         groups = [("all", preds)]
         if design == "intraday":
             groups.append(("clean", preds[preds["clean"]]))
         for subset, part in groups:
             m, c = score(part, COMPARE)
-            tag = {"design": design, "target": target, "rows": subset}
+            tag = {"design": design + (" (no reaction articles)" if suffix else ""), "target": target, "rows": subset}
             metrics.append(m.assign(**tag))
             comparisons.append(c.assign(**tag))
             if design != "intraday":
