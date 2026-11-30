@@ -222,3 +222,19 @@ def test_overnight_study_uses_content_known_at_publication():
     overnight = feature_columns("overnight", "context+content")
     assert set(CONTENT_AT_PUBLICATION) <= set(overnight) and not set(CONTENT) & set(overnight) and not set(REACTION) & set(overnight)
     assert feature_columns("intraday", "all") == CONTEXT + CONTENT + REACTION
+
+
+def test_relevance_filter_keeps_company_news_and_drops_filler_roundups_and_other_companies():
+    from sentimove.features.relevance import classify
+    news = pd.DataFrame({"headline": [
+        "Nvidia Q2 Adj. EPS $2.22 Beats $2.10 Estimate",                    # names the company
+        "Vision Pro To Start At $3,499",                                    # only this stock tagged
+        "Here's How Much $1000 Invested In Nvidia 20 Years Ago Would Be Worth Today",
+        "Top 5 Downgrades For Friday",
+        "Meta Taps Former Salesforce AI Chief To Lead Enterprise AI Push",  # another company, several tags
+        "Nvidia Shares Are Trading Higher After Upgrade",
+    ], "symbols": [["NVDA"], ["NVDA"], ["NVDA"], ["LOW", "NVDA"], ["META", "CRM", "NVDA"], ["NVDA"]]})
+    out = classify(news, "NVDA")
+    assert out["relevant"].tolist() == [True, True, False, False, False, True]
+    assert out.loc[5, "reactive"] and out.loc[2, "filler"] and out.loc[3, "roundup"]
+    assert out["weight"].tolist() == [1, 1, 1, 0.5, 0.5, 1]
