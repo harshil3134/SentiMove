@@ -84,6 +84,76 @@ Direction stays close to guessing (at best 0.58, and about 0.53 in 2026). Large 
   - Earnings dates are taken from the news itself.
   - The 2024–2025 holdout was used twice, the 2026 test once.
 
+## Study 4: every relevant article (the all-news design)
+
+A hand check of the data found two problems in studies 2 and 3:
+
+1. **They read only the first headline.** An overnight event was anchored on its first article after the
+   close, and the model read only that one (in 99.5% of events), while the target (the move to the open)
+   also held the reaction to every later headline.
+   - Large moves had a median of 3 articles, and the model saw 1 of them in 100% of cases.
+   - Nvidia's affair, ouster and reinstatement headlines all came after the article the model read.
+2. **Many headlines were not about the stock.** About 28% of the headlines read did not name the company
+   (a TotalEnergies deal tagged CVX, a Valentine's games list tagged MSFT), and about 5% were automatic filler.
+
+Study 4 (`run_all_news.py`, `src/sentimove/studies/all_news.py`) fixes both:
+
+- **Relevance filter** (`features/relevance.py`): keeps articles that name the company or tag only that
+  stock, and drops filler, round-ups and other companies' news. Checked by reading random kept and
+  dropped headlines. Every kept article gets FinBERT scores and an embedding.
+- **Every article is read:** counts, relevance-weighted average tone, the most negative and most positive
+  headline, headline types, and the average embedding.
+- **Three designs:**
+
+| Design | One row per | Reads | Target |
+|---|---|---|---|
+| **Explain** | stock and morning | all relevant news since the close (to 9:00) | close → open: how much of the overnight move the news *accounts for* (not a forecast) |
+| **Forecast** | stock and morning | the same, plus prices up to 9:00 | 9:00 → open: an honest, tradeable forecast |
+| **Intraday** | 5-minute burst of news | this burst plus all news since the close | the next 60 minutes |
+
+- **Three versions of every target:** minus SPY, minus beta × SPY (the standard event-study adjustment),
+  and the raw move.
+- **Testing:** the same walk-forward 2020–2023, then 2024–2025 and 2026 once each. These periods had
+  already been seen by studies 1–3, so they are reruns, not fresh tests.
+
+**Error removed by adding the news to the price model** (LightGBM, minus SPY, ✓ = real):
+
+| Design | Target | 2020–23 | 2024–25 | 2026 |
+|---|---|---|---|---|
+| Explain | direction | +4.6% ✓ | +2.8% ✓ | −0.7% |
+| Explain | large move | +7.1% ✓ | +8.4% ✓ | +2.4% |
+| Explain | size | +5.6% ✓ | +7.8% ✓ | +2.7% ✓ |
+| Explain, minus beta × SPY | large move | +8.3% ✓ | +10.0% ✓ | +5.0% ✓ |
+| Forecast | direction | +0.5% ✓ | +0.1% | −0.2% |
+| Forecast (ridge) | size | +0.4% ✓ | +1.4% ✓ | +1.2% ✓ |
+| Intraday | size | +0.6% ✓ | +0.7% ✓ | +0.1% |
+
+**Direction AUROC, price model → price + all news** (LightGBM):
+
+| Design | 2020–23 | 2024–25 | 2026 |
+|---|---|---|---|
+| Explain | 0.527 → **0.629** | 0.537 → **0.603** | 0.534 → 0.547 |
+| Explain, without "shares slide…" articles | 0.528 → **0.626** | 0.540 → **0.597** | 0.535 → 0.546 |
+| Forecast | 0.575 → 0.588 | 0.576 → 0.580 | 0.538 → 0.537 |
+| Intraday | 0.503 → 0.507 | 0.497 → 0.502 | 0.502 → 0.507 |
+
+- **News moves stocks a lot overnight, and reading all of it shows that.** With every relevant article,
+  the news accounts for a far larger part of the close → open move than in study 3 (direction AUROC
+  0.63, against 0.58). The gain survives removing articles that report the move itself, and minus
+  beta × SPY gives the largest gains, so subtracting the market does not hide it.
+- **By 9:00 am the price has already absorbed most of it.** About half the overnight move happens before
+  9:00, so the forecast design gains little, and the nightly long/short earns about 0% after costs
+  in 2024–2026.
+- **During trading hours, news does not predict the next hour's direction,** even with the whole day's
+  articles. It helps a little with size.
+- **2026 is weaker because the news feed changed.** 39% of 2026 articles are stamped at exactly :01 or
+  :31 past the hour (6% in 2025), and the number of stock-mornings with news nearly doubled while
+  earnings articles per morning fell. The model trained on 2016–2025 faces thinner, machine-made news.
+- The explain design's nightly long/short (about 1.4% a night) is **not** a trading result: it uses news
+  published during the move it measures.
+
+Results: `outputs/all_news_dev/`, `outputs/all_news_holdout/`, `outputs/all_news_final_2026/`.
+
 ## How it works
 
 See the diagram in [`docs/pipeline.md`](docs/pipeline.md).
@@ -117,7 +187,8 @@ config.py             all shared settings, in eight labelled sections (no comman
 build_data.py         1. download the data and build events, features and embeddings
 run_intraday.py       2. study 1: train, compare, report
 run_overnight.py      3. study 2: train, compare, report
-run_news_value.py     4. study 3 (main): MODE = dev / holdout / final_2026
+run_news_value.py     4. study 3: MODE = dev / holdout / final_2026
+run_all_news.py       5. study 4, all-news design: MODE = dev / holdout / final_2026
 build_2026.py         data for the one-time 2026 test
 
 src/sentimove/
@@ -126,7 +197,7 @@ src/sentimove/
   features/     price context, news content, FinBERT, daily market features, embeddings
   models/       ridge, elastic net, LightGBM, random forest, MLP, GRU (one file each)
   evaluation/   walk-forward splits, baselines, scores, "is the gain real?" (bootstrap + Holm)
-  studies/      studies 1-2 (train.py, holdout.py) and study 3 (news_value.py)
+  studies/      studies 1-2 (train.py, holdout.py), study 3 (news_value.py), study 4 (all_news.py)
   report/       tables and charts -> outputs/report/
 tests/          timing rules, no look-ahead, splits, models, report helpers
 notebooks/      results.ipynb: every result, from the saved CSVs
