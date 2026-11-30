@@ -335,3 +335,80 @@ def timing_check(first: str = "2020-01-01", last: str = "2024-01-01") -> pd.Data
     (config.OUTPUT_DIR / "all_news_dev").mkdir(parents=True, exist_ok=True)
     out.round(4).to_csv(config.OUTPUT_DIR / "all_news_dev" / "intraday_timing.csv", index=False)
     return out
+
+
+# ------------------------------------------------------------------ intraday "explain": the window around publication
+WINDOW_MINUTES = 30
+WIN_PRICE = [f"w_{c}" for c in PRICE + MKT]
+
+
+def build_window(suffix: str = "") -> None:
+    """Intraday rows with the move from WINDOW_MINUTES before publication P to WINDOW_MINUTES after it,
+    split into before (P-30 -> P) and after (P -> P+30), each minus SPY over the same window. Price features
+    are taken at P-30 (nothing inside the window). Like the overnight explain design, this measures how much
+    of the move around the news the news accounts for; it is not a forecast. Saved as intraday_window{suffix}."""
+    use_final_paths()
+    table = pd.read_parquet(config.ALL_NEWS_DIR / f"intraday{suffix}.parquet")
+    market = pd.read_parquet(config.BARS_DIR / f"{config.MARKET_SYMBOL}.parquet").sort_values("t")
+    calendar = build_calendar(market)
+    market_regular = regular_bars(market, calendar)
+    opens, closes = to_ns(calendar["open"]), to_ns(calendar["close"])
+    from sentimove.features.build import _price_at
+    span = WINDOW_MINUTES * 60 * 10**9
+
+    def prices(bars, moments):
+        return _price_at(to_ns(bars["t"]), bars["c"].to_numpy(float), moments)
+
+    mkt_regular = market_regular
+    parts = []
+    for ticker, rows in table.groupby("ticker", sort=False):
+        bars = regular_bars(pd.read_parquet(config.BARS_DIR / f"{ticker}.parquet"), calendar)
+        p = to_ns(rows["event_time"])
+        day = np.searchsorted(opens, p, side="right") - 1
+        inside = (day >= 0) & (p - span >= opens[np.clip(day, 0, None)]) & (p + span <= closes[np.clip(day, 0, None)])
+        before, at, after = prices(bars, p - span), prices(bars, p), prices(bars, p + span)
+        m_before, m_at, m_after = prices(mkt_regular, p - span), prices(mkt_regular, p), prices(mkt_regular, p + span)
+        out = pd.DataFrame(index=rows.index)
+        for name, a, b, ma, mb in [("X", before, after, m_before, m_after), ("Xpre", before, at, m_before, m_at), ("Xpost", at, after, m_at, m_after)]:
+            own, mkt = (b / a - 1) * 100, (mb / ma - 1) * 100
+            beta = rows["beta"].to_numpy()
+            out[f"{name}_excess"] = np.where(inside, own - mkt, np.nan)
+            out[f"{name}_beta"] = np.where(inside, own - beta * mkt, np.nan)
+            out[f"{name}_raw"] = np.where(inside, own, np.nan)
+        ctx = price_context(p, p - span, pd.read_parquet(config.BARS_DIR / f"{ticker}.parquet").sort_values("t"), bars, calendar)[PRICE]
+        ctx_m = price_context(p, p - span, market, market_regular, calendar, prefix="mkt_")[MKT]
+        out[WIN_PRICE] = np.column_stack([ctx.to_numpy(), ctx_m.to_numpy()])
+        parts.append(out)
+    window = pd.concat(parts).reindex(table.index)
+    result = pd.concat([table, window], axis=1)
+    result.to_parquet(config.ALL_NEWS_DIR / f"intraday_window{suffix}.parquet", index=False)
+    np.save(config.ALL_NEWS_DIR / f"intraday_window{suffix}_emb.npy", np.load(config.ALL_NEWS_DIR / f"intraday{suffix}_emb.npy"))
+    print(f"  intraday_window{suffix}: {result['X_excess'].notna().sum():,} rows with a full window", flush=True)
+
+
+TIMING["intraday_window"] = ["minutes_since_open", "weekday", "beta"]
+DESIGNS["intraday explain"] = ("intraday_window", "X", WIN_PRICE, news_columns("b_") + news_columns("d_"))
+DESIGNS["intraday before"] = ("intraday_window", "Xpre", WIN_PRICE, news_columns("b_") + news_columns("d_"))
+DESIGNS["intraday after"] = ("intraday_window", "Xpost", WIN_PRICE, news_columns("b_") + news_columns("d_"))
+
+
+def run_window(mode: str = "dev") -> None:
+    """The intraday window designs: whole window (P-30 -> P+30) with both models and every feature set;
+    before (P-30 -> P) and after (P -> P+30) and the no-reaction-articles check with LightGBM.
+    Writes window_*.csv into outputs/all_news_<mode>/."""
+    out = config.OUTPUT_DIR / f"all_news_{mode}"
+    out.mkdir(parents=True, exist_ok=True)
+    plan = [("intraday explain", "excess", config.NV_MODELS, None, ""),
+            ("intraday explain", "beta", ["lightgbm"], ["price", "price+news+emb"], ""),
+            ("intraday before", "excess", ["lightgbm"], ["price", "price+news+emb"], ""),
+            ("intraday after", "excess", ["lightgbm"], ["price", "price+news+emb"], ""),
+            ("intraday explain", "excess", ["lightgbm"], ["price", "price+news+emb"], "_noreact")]
+    metrics, comparisons = [], []
+    for design, target, models, set_names, suffix in plan:
+        preds = run_design(design, target, mode, models, set_names, suffix)
+        m, c = score(preds, COMPARE)
+        tag = {"design": design + (" (no reaction articles)" if suffix else ""), "target": target, "rows": "all"}
+        metrics.append(m.assign(**tag))
+        comparisons.append(c.assign(**tag))
+        pd.concat(metrics).to_csv(out / "window_metrics.csv", index=False)
+        pd.concat(comparisons).to_csv(out / "window_comparisons.csv", index=False)

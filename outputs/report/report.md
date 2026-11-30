@@ -370,6 +370,31 @@ and not at all with the hour after. Benzinga often reports an event (a press rel
 few minutes after it came out, and the market has reacted by then. Overnight, the market is closed when
 the news arrives, so its effect is still ahead and can be measured.
 
+
+### During trading hours: the window around publication
+
+The same question as the overnight explain design, for news during trading: the move from 30 minutes
+before publication to 30 minutes after (minus SPY), with price features taken 30 minutes before.
+
+| window | period | direction AUROC | large move | size |
+|---|---|---|---|---|
+| publication → +30 min | 2020–2023 | 0.504 → 0.516 | +1.7% ✓ | +1.7% ✓ |
+| −30 min → publication | 2020–2023 | 0.511 → 0.527 | +3.2% ✓ | +1.5% ✓ |
+| −30 → +30 min | 2020–2023 | 0.510 → 0.524 | +3.3% ✓ | +1.5% ✓ |
+| −30 → +30, no reaction articles | 2020–2023 | 0.510 → 0.519 | +2.2% ✓ | +1.4% ✓ |
+| publication → +30 min | 2024–2025 | 0.501 → 0.505 | +3.1% ✓ | +1.6% ✓ |
+| −30 min → publication | 2024–2025 | 0.525 → 0.524 | +2.9% ✓ | +1.0% ✓ |
+| −30 → +30 min | 2024–2025 | 0.525 → 0.521 | +4.4% ✓ | +1.9% ✓ |
+| −30 → +30, no reaction articles | 2024–2025 | 0.525 → 0.516 | +4.3% ✓ | +1.5% ✓ |
+| publication → +30 min | 2026 | 0.498 → 0.504 | +0.4% | +0.6% ✓ |
+| −30 min → publication | 2026 | 0.518 → 0.513 | +0.8% | +0.4% |
+| −30 → +30 min | 2026 | 0.522 → 0.514 | +0.6% | +0.6% |
+| −30 → +30, no reaction articles | 2026 | 0.522 → 0.521 | +0.7% | +0.6% ✓ |
+
+Around an article, the news helps measure how big the move is (large moves +3–4% in 2020–2025, size
+about +1.5–2%), but not its direction (AUROC 0.51–0.53), far weaker than overnight (0.63). With 5-minute
+bars and Benzinga's timestamps, the reaction is mostly over, or happened earlier than the window.
+
 ## Limits
 
 - Results are for 100 heavily traded stocks; thinly traded stocks may behave differently.

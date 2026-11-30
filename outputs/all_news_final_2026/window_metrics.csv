@@ -1,0 +1,43 @@
+task,model,features,n,auroc,accuracy,log_loss,mae,design,target,rows
+direction,lightgbm,price,15269,0.5215311536774743,0.516995219071321,0.6899304585972936,,intraday explain,excess,all
+direction,lightgbm,price+news,15269,0.5145260459884189,0.5074333617132752,0.6921133639796887,,intraday explain,excess,all
+direction,lightgbm,price+news+emb,15269,0.514261438937996,0.508415744318554,0.6925361275986233,,intraday explain,excess,all
+direction,ridge,price,15269,0.5078530376062358,0.5038967843342721,0.692996546406673,,intraday explain,excess,all
+direction,ridge,price+news,15269,0.5063159951929248,0.5035038312921606,0.6940179909131836,,intraday explain,excess,all
+direction,ridge,price+news+emb,15269,0.507711910414346,0.504420721723754,0.6940068922536933,,intraday explain,excess,all
+large,lightgbm,price,15269,0.8218859828770948,0.9054947933721921,0.2548156911674468,,intraday explain,excess,all
+large,lightgbm,price+news,15269,0.8296923529338752,0.9067391446722116,0.2533017246254177,,intraday explain,excess,all
+large,lightgbm,price+news+emb,15269,0.8279175247692073,0.9056257777195625,0.2533348530091466,,intraday explain,excess,all
+large,ridge,price,15269,0.7832844966769114,0.9006483725194839,0.27599074280939456,,intraday explain,excess,all
+large,ridge,price+news,15269,0.7960022208027925,0.9007793568668544,0.27313935711792264,,intraday explain,excess,all
+large,ridge,price+news+emb,15269,0.7953241407756007,0.9017617394721331,0.27126391388187016,,intraday explain,excess,all
+size,lightgbm,price,15269,,,,0.3217891397070082,intraday explain,excess,all
+size,lightgbm,price+news,15269,,,,0.31948451427281666,intraday explain,excess,all
+size,lightgbm,price+news+emb,15269,,,,0.3197232855616816,intraday explain,excess,all
+size,ridge,price,15269,,,,0.33798613451359877,intraday explain,excess,all
+size,ridge,price+news,15269,,,,0.33701299486448993,intraday explain,excess,all
+size,ridge,price+news+emb,15269,,,,0.3372527253242158,intraday explain,excess,all
+direction,lightgbm,price,15269,0.5190548453298074,0.5129347043028358,0.6904277103073617,,intraday explain,beta,all
+direction,lightgbm,price+news+emb,15269,0.513775611869194,0.5067784399764228,0.6924863885988838,,intraday explain,beta,all
+large,lightgbm,price,15269,0.8255379118138823,0.9073940664090642,0.2503247807068723,,intraday explain,beta,all
+large,lightgbm,price+news+emb,15269,0.8352297698198293,0.9088348942301395,0.246454948780779,,intraday explain,beta,all
+size,lightgbm,price,15269,,,,0.30941034959400854,intraday explain,beta,all
+size,lightgbm,price+news+emb,15269,,,,0.3086370828098679,intraday explain,beta,all
+direction,lightgbm,price,15269,0.5178623217995288,0.5106424782238522,0.6895884984095378,,intraday before,excess,all
+direction,lightgbm,price+news+emb,15269,0.5133113084082005,0.5020630034710852,0.6917825540667091,,intraday before,excess,all
+large,lightgbm,price,15269,0.847058546029992,0.9074595585827494,0.24382795643955546,,intraday before,excess,all
+large,lightgbm,price+news+emb,15269,0.8530080920492495,0.9069356211932674,0.24193189230353102,,intraday before,excess,all
+size,lightgbm,price,15269,,,,0.2443644279082378,intraday before,excess,all
+size,lightgbm,price+news+emb,15269,,,,0.2433808924497661,intraday before,excess,all
+direction,lightgbm,price,15269,0.49759946015240597,0.5010806208658065,0.6938833313185495,,intraday after,excess,all
+direction,lightgbm,price+news+emb,15269,0.5037510938996268,0.5011461130394917,0.6934012698829989,,intraday after,excess,all
+large,lightgbm,price,15269,0.7871301496958804,0.8933132490667365,0.2855901029691378,,intraday after,excess,all
+large,lightgbm,price+news+emb,15269,0.7925386251126015,0.8944266160193857,0.284543969594352,,intraday after,excess,all
+size,lightgbm,price,15269,,,,0.20461327485703154,intraday after,excess,all
+size,lightgbm,price+news+emb,15269,,,,0.20340118284239633,intraday after,excess,all
+direction,lightgbm,price,14746,0.5215539603381889,0.5148514851485149,0.6899727191890483,,intraday explain (no reaction articles),excess,all
+direction,lightgbm,price+news+emb,14746,0.5214954759302535,0.5122745151227451,0.6919843091753621,,intraday explain (no reaction articles),excess,all
+large,lightgbm,price,14746,0.8237664742075611,0.9037705140377051,0.2583348686510758,,intraday explain (no reaction articles),excess,all
+large,lightgbm,price+news+emb,14746,0.8286605315852361,0.9053302590533026,0.25658618072042383,,intraday explain (no reaction articles),excess,all
+size,lightgbm,price,14746,,,,0.3207998378670877,intraday explain (no reaction articles),excess,all
+size,lightgbm,price+news+emb,14746,,,,0.318909001218262,intraday explain (no reaction articles),excess,all

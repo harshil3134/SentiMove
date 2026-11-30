@@ -150,6 +150,10 @@ Study 4 (`run_all_news.py`, `src/sentimove/studies/all_news.py`) fixes both:
   with the first minutes after it (0.525), and not at all with the next hour (0.499). Benzinga often
   reports an event a few minutes after the market has already reacted. Overnight, the market is closed
   when news arrives, so the effect is still ahead and measurable.
+- **Around an article during trading** (the move from 30 minutes before publication to 30 minutes after),
+  news helps measure how big the move is: large moves +3.3% and +4.4%, size +1.5% and +1.9%
+  (2020–23 and 2024–25, ✓). It doesn't help with direction: AUROC 0.510 → 0.524, then no gain. The
+  next steps to test are 1-minute bars and a faster news source.
 - **2026 is weaker because the news feed changed.** 39% of 2026 articles are stamped at exactly :01 or
   :31 past the hour (6% in 2025), and the number of stock-mornings with news nearly doubled while
   earnings articles per morning fell. The model trained on 2016–2025 faces thinner, machine-made news.
