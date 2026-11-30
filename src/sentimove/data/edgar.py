@@ -113,7 +113,7 @@ def run() -> pd.DataFrame:
 def benzinga_lag(articles: pd.DataFrame, filings: pd.DataFrame | None = None) -> pd.DataFrame:
     """For each filing: minutes from the SEC acceptance time to the first relevant Benzinga article on the same
     stock (starting one hour before the filing; NaN if none within a day). Negative = Benzinga first.
-    `articles` = the all-news article table (ticker, created_at). Writes outputs/edgar/benzinga_lag.csv."""
+    `articles` = the all-news article table (ticker, created_at). Writes outputs/timing/benzinga_lag_any_article.csv (studies/timing.edgar_lag matches the same event instead)."""
     import numpy as np
     f = (filings if filings is not None else pd.read_parquet(EDGAR_DIR / "filings.parquet")).reset_index(drop=True)
     lags = np.full(len(f), np.nan)
@@ -142,7 +142,7 @@ def benzinga_lag(articles: pd.DataFrame, filings: pd.DataFrame | None = None) ->
                           "no_article_within_a_day": lag.isna().mean(), "median_lag_min": lag.median()})
     table = pd.concat([f.groupby("kind").apply(summary, include_groups=False).assign(group="type"),
                        f.groupby("when").apply(summary, include_groups=False).assign(group="time of filing")])
-    out = config.OUTPUT_DIR / "edgar"
+    out = config.OUTPUT_DIR / "timing"
     out.mkdir(parents=True, exist_ok=True)
-    table.round(3).to_csv(out / "benzinga_lag.csv")
+    table.round(3).to_csv(out / "benzinga_lag_any_article.csv")
     return table

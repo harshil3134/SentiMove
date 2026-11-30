@@ -11,18 +11,27 @@ SentiMove asks whether the content of financial news helps predict how a stock m
 beyond what prices alone say. Data: Alpaca (Benzinga news with exact times, 5-minute price bars),
 100 heavily traded US stocks plus SPY, 2016 to Nov 2026.
 
-Three studies, same data:
+Two parts. **Part A, four prediction studies** (forecasts from what was known at the time):
 1. **Intraday** (`run_intraday.py`): the 60-minute move after the clock starts (all news).
    Direction is a coin flip; size is predictable, mostly from timing and volatility.
 2. **Overnight** (`run_overnight.py`): news outside trading hours, move from the last price at
    publication P to the next open, minus SPY over the same window.
-3. **News value** (`run_news_value.py`, the main result): the overnight study with a stronger price
+3. **News value** (`run_news_value.py`): the overnight study with a stronger price
    baseline (daily market features) plus FinBERT embeddings, a large-move target and a nightly
    long/short ranking; tested on 2020-2023, the 2024-2025 holdout, and a one-time 2026 test.
    Answer: news reliably helps predict **size** and **large moves**, not **direction**; no trading
    edge after costs in 2026.
+4. **All news** (`run_all_news.py`, the main result): studies 2-3 read only the first headline after the
+   close; study 4 reads every *relevant* article known at prediction time. Designs: explain (close ->
+   open), forecast (9:00 -> open), intraday. Overnight, news explains a lot (direction AUROC 0.63); by
+   9:00 most of it is priced in; during trading hours there is no direction signal.
 
-Read `README.md` and `docs/pipeline.md` first, then skim `notebooks/results.ipynb` (all results).
+**Part B, timing analysis** (`run_timing.py`, explanatory, not prediction): with 1-minute bars and SEC
+filing times, 80-84% of the price move around a trading-hours article happens before Benzinga publishes
+it, and Benzinga's delay is irregular.
+
+Read `README.md` and `docs/pipeline.md` first, then `outputs/report/report.md` (Part A, with key findings,
+conclusion and limits) and `outputs/report/timing.md` (Part B).
 
 ## 1. Entry points and settings (repository root)
 
@@ -33,6 +42,8 @@ Read `README.md` and `docs/pipeline.md` first, then skim `notebooks/results.ipyn
 | `run_intraday.py`, `run_overnight.py` | Studies 1 and 2: `train -> compare -> report` (`holdout` already done). `STUDY` and `STEPS` at the top. |
 | `run_news_value.py` | Study 3. `MODE` = `dev` / `holdout` / `final_2026` at the top. |
 | `build_2026.py` | Data for the one-time 2026 test: download, combine, then the same build steps on a copy. |
+| `run_all_news.py` | Study 4. `STEPS` (score, articles, build, run) and `MODE` at the top. |
+| `run_timing.py` | Part B. `STEPS`: edgar, minute_bars, window, analyses, report. Needs `SEC_CONTACT_EMAIL` in `.env`. |
 
 ## 2. Getting the data (`src/sentimove/data/`)
 
@@ -44,6 +55,8 @@ Read `README.md` and `docs/pipeline.md` first, then skim `notebooks/results.ipyn
 | `download.py` | One news file and one bars file per ticker, in `data/news/` and `data/bars/`. |
 | `calendar.py` | Trading days, open/close and half days, read from SPY's own bars. `clock_start()` holds the key timing rule. `to_ns()` is used everywhere because timestamps come back in mixed units. |
 | `final_2026.py` | The 2026 test data: `download()`, `combine()` with 2016-2025, `use_final_paths()` points config at `data/final_2026/`. |
+| `edgar.py` | SEC 8-K / 6-K filings with acceptance times (UTC, checked against Apple's 4:30 pm earnings), cached in `data/edgar/`. |
+| `minute_bars.py` | Resumable 1-minute bar download into `data/bars_1min/` (Part B only; the studies use 5-minute bars). |
 
 **Timing rule (the most important idea):** news during trading hours starts the clock at the next
 5-minute bar; news before the open, after the close or on a weekend starts it at the next open.
@@ -65,6 +78,8 @@ No feature may use a price at or after the clock start.
 | `build.py` | **The core file.** Column groups split at publication time P: `CONTEXT` (timing, attention, prices up to P), `CONTENT` (what the news says), `REACTION` (P to clock start). `CONTENT_AT_PUBLICATION` (`p_*` columns) uses only articles already published at P; the overnight studies must use it, never `CONTENT`. `overnight_target` lines up the stock's and SPY's windows. |
 | `market.py` | Daily features for study 3 (`MARKET` list): momentum, RSI, moving averages, ATR, 52-week high, usual gap, earnings timing (from earnings headlines), the stock's usual news move. Only sessions closed by P. |
 | `embeddings.py` | FinBERT embeddings (768 numbers, mean over words) of every event headline, saved in resumable chunks. |
+| `relevance.py` | Is an article about the stock? Names the company or tags only it; filler, round-ups and reaction pieces flagged. |
+| `articles.py` | Study 4's table of every relevant (ticker, article) pair with word scores, FinBERT and weights; scores missing articles. |
 
 ## 5. Models and testing (`src/sentimove/models/`, `evaluation/`)
 
@@ -86,6 +101,8 @@ No feature may use a price at or after the clock start.
 | `train.py` | `STUDIES` (intraday / overnight), `load_rows()`, `fit_best()` (tune on the most recent 15% of training dates, refit on all), `split_plan()`, the walk-forward loop, `run(study)`. |
 | `holdout.py` | One-time 2024-2025 test for studies 1-2. Refuses to run twice (`DONE` marker). |
 | `news_value.py` | **Study 3.** Feature sets context only / price / +content / +emb / +content+emb; targets direction, size, large; `event_embeddings()` (headlines published by P), `squeeze()` (PCA fitted on training years only), `score()`, `ranking()`, `run(mode)`. |
+| `all_news.py` | **Study 4.** `build()`: overnight 9:00 snapshot (targets A = 9:00 -> open, B = close -> open) and intraday bursts with the day so far; `aggregate()` / `mean_embeddings()` over every relevant article; three target versions (minus SPY, minus beta x SPY, raw); `run(mode)`. Also Part B's `build_window()`, `run_window()`, `timing_check()`. |
+| `timing.py` | **Part B.** Tone vs move by window with 1-minute bars, the average minute path, Benzinga's delay (SEC filings, price jumps), continuation after an article. |
 
 ## 7. Report (`src/sentimove/report/`)
 
@@ -94,6 +111,8 @@ No feature may use a price at or after the clock start.
 | `build.py` | Sections 1-8 (study 1) and assembly of `outputs/report/report.md`; style constants. |
 | `overnight.py` | Section 9 (study 2, development vs holdout). |
 | `news_value.py` | Section 10 (study 3): gain per test period, direction over time, nightly ranking. |
+| `all_news.py` | Section 11 (study 4). |
+| `timing.py` | Part B: writes the separate `outputs/report/timing.md` (figures 15-16) and the short Part B summary in `report.md`. |
 | `explore.py` | Helpers for the owner's exploration notebooks. |
 
 ## 8. Tests and results
@@ -104,7 +123,8 @@ No feature may use a price at or after the clock start.
   Run with `source venv/bin/activate && pytest` (about 10 seconds, no network).
 - `outputs/` (CSVs in git): `models/`, `holdout/` (study 1); `overnight/`, `holdout_overnight/`
   (study 2); `news_value/`, `news_value_holdout/`, `news_value_2026/` (study 3: `metrics.csv`,
-  `comparisons.csv` with `gain_pct`, `p_holm`, `real`; `ranking.csv`); `report/` (charts, report.md).
+  `comparisons.csv` with `gain_pct`, `p_holm`, `real`; `ranking.csv`); `all_news_dev/`, `_holdout/`,
+  `_final_2026/` (study 4); `timing/` (Part B); `report/` (charts, report.md, timing.md).
 - Side experiments (LLM scores, He 2023 replication, Qwen3, fine-tuned FinBERT) were removed from the
   code; the README has their results and git commit `2c88e11` has their code.
 

@@ -59,9 +59,6 @@ outputs/all_news_holdout/*
 outputs/all_news_final_2026/*
 !outputs/all_news_final_2026/*.csv
 !outputs/all_news_final_2026/DONE
-!outputs/edgar/
-outputs/edgar/*
-!outputs/edgar/*.csv
 !outputs/timing/
 outputs/timing/*
 !outputs/timing/*.csv

@@ -1,14 +1,44 @@
-# SentiMove results
+# SentiMove: does financial news move stock prices?
 
-Question: when news about a stock comes out, can we predict which way the stock moves next, and how much?
+**Question.** When news about a company comes out, does what it says help predict how the stock moves
+next, beyond what prices alone tell us? And when exactly does the price react?
 
-Data: Benzinga news with exact times and 5-minute prices from Alpaca, 100 heavily traded US stocks.
-Scores below are for 71,033 news events in the test years 2020–2023; each year is
-predicted by models trained only on earlier years. The years from 2024 on are a holdout, kept out of
-sections 1–8 (its one-time results: `outputs/holdout/`; section 9 shows the overnight study's holdout).
+**Data.** Benzinga news with exact publication times and 5-minute prices from Alpaca, for the 100 most
+heavily traded US stocks plus SPY (the market), January 2016 to November 2026; for the timing analysis
+also 1-minute prices and SEC filing times. Every move is measured against the market (stock minus SPY).
 
-## Headline numbers
+**Method.** Every forecast uses only what was known at the moment it is made (prices from bars already
+closed, articles already published). Models are trained only on earlier years: walk-forward test years
+2020–2023, then a 2024–2025 holdout and a 2026 test on data downloaded after the
+design was frozen. A gain counts as real only if it survives a day-block bootstrap with Holm correction.
 
+**This report has two parts.**
+- **Part A, prediction studies (this file):** study 1, the 60 minutes after news (sections 1–8);
+  study 2, overnight news (section 9); study 3, a strong price model plus FinBERT embeddings (section 10);
+  study 4, every relevant article (section 11).
+- **Part B, timing analysis ([`timing.md`](timing.md)):** when prices react around an article, minute by
+  minute. It looks at prices on both sides of each article, so it explains rather than predicts.
+
+## Key findings
+
+1. **Overnight, news has a large and measurable effect.** When the model reads every relevant article
+   published since the close, news accounts for much of the close-to-open move: direction AUROC rises
+   from 0.53 (prices alone) to 0.63 in 2020–2023 and to 0.60 in 2024–2025, large-move prediction improves
+   by 7.1–8.4% and size by 5.6–7.8% (study 4, LightGBM). This holds without articles that report the move itself.
+2. **Most of it is priced in before the open.** By 9:00 am pre-market trading has absorbed about half of
+   the overnight move, so a forecast made at 9:00 gains little from the news, and a nightly long/short
+   portfolio earns about nothing after costs in 2024–2026.
+3. **During trading hours, news does not predict direction** (AUROC about 0.50 in every study); it helps a
+   little with the size of the move. The reason is timing (Part B): 80–84% of the move around an article
+   happens before Benzinga publishes it.
+4. **Reading the right articles matters.** Earlier designs read only the first headline after the close
+   (often not about the company) and understated the news effect (study 3: direction AUROC 0.55 → 0.58).
+5. **Daily price features** (momentum, RSI, moving averages, earnings timing) help more than news content
+   for predicting the size of moves (4–12%).
+
+## Part A, study 1: the 60 minutes after news
+
+Scores in sections 1–8 are for 71,033 news events in the test years 2020–2023.
 - **Direction:** the best AUROC of any model is 0.512 (0.500 is a coin flip). No model beats the coin flip in the significance test.
 - **Size of the move:** the best model (LightGBM, all features) has an average error of 0.3835 percentage points against 0.4076 for the baseline, 5.9% lower.
 - Feature groups: *context* = timing, earlier news and price before the article; *content* = what the article says (sentiment, FinBERT, headline type); *reaction* = price move between the article and the clock start.
@@ -354,125 +384,45 @@ Error removed by adding the news (minus SPY; ✓ = significant after the day-blo
 - 2026 is weaker: the news feed changed (39% of 2026 articles stamped at exactly :01 or :31 past the hour,
   against 6% in 2025, and twice as many stock-mornings with news).
 
-### During trading hours: why news does not predict the next hour
-
-![](fig15_intraday_timing.png)
-
-| window | events | auroc_all | auroc_strong_tone |
-|---|---|---|---|
-| 30 minutes before publication | 36,038 | 0.523 | 0.548 |
-| 5 minutes before publication | 35,588 | 0.519 | 0.541 |
-| publication to the next 5-minute bar | 35,656 | 0.513 | 0.525 |
-| the next 60 minutes (vs the market) | 32,954 | 0.502 | 0.5 |
-
-Headline tone lines up best with the price move in the 30 minutes **before** the article was published,
-and not at all with the hour after. Benzinga often reports an event (a press release, an analyst note) a
-few minutes after it came out, and the market has reacted by then. Overnight, the market is closed when
-the news arrives, so its effect is still ahead and can be measured.
+During trading hours the news barely predicts direction; *when* prices react around an article is studied
+separately, as explanation rather than prediction, in Part B (`timing.md`).
 
 
-### During trading hours: the window around publication
+## Part B: when do prices react? (`timing.md`)
 
-The same question as the overnight explain design, for news during trading: the move from 30 minutes
-before publication to 30 minutes after (minus SPY), with price features taken 30 minutes before.
+The timing analysis is kept separate because it looks at prices on both sides of each article, so it
+explains rather than predicts. With 1-minute bars, 80–84% of the move around a trading-hours article
+happens before the article is published; headline tone matches the move 1–5 minutes before publication
+(AUROC 0.534 for strongly worded headlines) and hardly at all after (0.507). Benzinga's delay behind the
+real event is irregular: it is first on earnings (press releases) but often minutes to hours behind on
+other news (checked against SEC filing times). Full analysis: [`timing.md`](timing.md).
 
-| window | period | direction AUROC | large move | size |
-|---|---|---|---|---|
-| publication → +30 min | 2020–2023 | 0.504 → 0.516 | +1.7% ✓ | +1.7% ✓ |
-| −30 min → publication | 2020–2023 | 0.511 → 0.527 | +3.2% ✓ | +1.5% ✓ |
-| −30 → +30 min | 2020–2023 | 0.510 → 0.524 | +3.3% ✓ | +1.5% ✓ |
-| −30 → +30, no reaction articles | 2020–2023 | 0.510 → 0.519 | +2.2% ✓ | +1.4% ✓ |
-| publication → +30 min | 2024–2025 | 0.501 → 0.505 | +3.1% ✓ | +1.6% ✓ |
-| −30 min → publication | 2024–2025 | 0.525 → 0.524 | +2.9% ✓ | +1.0% ✓ |
-| −30 → +30 min | 2024–2025 | 0.525 → 0.521 | +4.4% ✓ | +1.9% ✓ |
-| −30 → +30, no reaction articles | 2024–2025 | 0.525 → 0.516 | +4.3% ✓ | +1.5% ✓ |
-| publication → +30 min | 2026 | 0.498 → 0.504 | +0.4% | +0.6% ✓ |
-| −30 min → publication | 2026 | 0.518 → 0.513 | +0.8% | +0.4% |
-| −30 → +30 min | 2026 | 0.522 → 0.514 | +0.6% | +0.6% |
-| −30 → +30, no reaction articles | 2026 | 0.522 → 0.521 | +0.7% | +0.6% ✓ |
+## Conclusion
 
-Around an article, the news helps measure how big the move is (large moves +3–4% in 2020–2025, size
-about +1.5–2%), but not its direction (AUROC 0.51–0.53), far weaker than overnight (0.63). With 5-minute
-bars and Benzinga's timestamps, the reaction is mostly over, or happened earlier than the window.
-
-
-## 12. When does the price react? A minute-by-minute look (1-minute bars)
-
-1-minute prices for the 100 stocks and SPY (2016–2026), around 88,638 Benzinga articles and 1,463 SEC
-filings published during trading hours (at least 35 minutes after the open and before the close).
-
-![](fig16_minute_reaction.png)
-
-On average, 80% (positive headlines) and 84% (negative headlines) of the move from 30 minutes before to
-30 minutes after the article happens **before** it is published.
-
-**Headline tone against the move in each window** (AUROC for strongly worded headlines; 0.50 = unrelated):
-
-| window (minutes from publication) | Benzinga articles, all | Benzinga articles, no reaction articles | Benzinga articles, earnings |
-|---|---|---|---|
-| -30..-5 | 0.525 | 0.519 | 0.532 |
-| -5..-1 | 0.534 | 0.528 | 0.531 |
-| -1..+0 | 0.519 | 0.519 | 0.509 |
-| +0..+1 | 0.507 | 0.507 | 0.496 |
-| +1..+5 | 0.502 | 0.503 | 0.485 |
-| +5..+30 | 0.506 | 0.506 | 0.513 |
-
-The tone matches the move 1–5 minutes before publication best, and hardly at all afterwards.
-
-### How late is Benzinga?
-
-Two checks, both approximate. First, each SEC filing (exact time) against the first Benzinga headline on
-the same event (same stock, matching keywords):
-
-| SEC filing type | matched | Benzinga first | within 10 min | 10-60 min | over 1 hour | median gap (min) |
-|---|---|---|---|---|---|---|
-| deal / agreement | 244 | 33% | 21% | 11% | 36% | 7.2 |
-| earnings | 4,253 | 70% | 22% | 4% | 4% | -2.8 |
-| executive change | 638 | 41% | 24% | 10% | 25% | 2.9 |
-| guidance / presentation | 832 | 28% | 30% | 14% | 28% | 6.2 |
-
-For earnings, Benzinga usually publishes the company's press release minutes before the 8-K is filed. For
-unscheduled news (executive changes, deals, guidance) it is often minutes, and a quarter to a third of the
-time over an hour, behind.
-
-Second, for 1,839 big moves (over 1% within ±30 minutes, the biggest 1-minute jump in the headline's
-direction), where that jump fell relative to the article (jump before article 60%, after 35%; when before, median 14 min (middle half 5-22)):
-
-| biggest 1-minute jump came | events | share |
-|---|---|---|
-| 6-30 min after the article | 468 | 25.4% |
-| 1-5 min after | 174 | 9.5% |
-| same minute | 95 | 5.2% |
-| 1 min before | 93 | 5.1% |
-| 2-5 min before | 190 | 10.3% |
-| 6-15 min before | 326 | 17.7% |
-| 16-30 min before | 493 | 26.8% |
-
-**The delay is not fixed:** it varies by type of news and from story to story, so timestamps cannot be
-corrected by a constant shift. Some articles also report a move rather than cause it ("shares see session
-lows").
-
-### What can still be used at publication
-
-Starting the target at the price jump before the article would use information not available at that time
-(look-ahead bias), so it can only *explain* jumps, not forecast them. What is known at publication is the
-move of the previous 30 minutes. Whether the next 30 minutes continue it (moves over 0.5%):
-
-| case | events | next 30 min continue the move | mean next-30-min move in that direction (%) |
-|---|---|---|---|
-| headline agrees with the earlier move | 3,332 | 51.6% | 0.062 |
-| headline contradicts the earlier move | 2,259 | 47.2% | -0.018 |
-| all articles | 18,029 | 49.3% | 0.023 |
-
-When the headline confirms the move so far, it continues slightly (+0.06% on average); when it contradicts
-it, it reverses slightly. Real but far smaller than trading costs, consistent with the intraday models
-finding no tradeable direction signal.
+Financial news clearly moves stock prices. When the market is closed, the effect is large and can be
+measured: reading every relevant article published overnight explains a substantial part of the move to
+the next open, in direction, size and the chance of a large move, in every test period. But the effect is
+quickly priced in. By 9:00 am pre-market trading has absorbed most of it, and during trading hours prices
+react before the news article is even published, because the information reaches the market first through
+other channels. So news is valuable for understanding and for measuring risk (how big a move will be,
+whether a large move is coming), but with a public news feed like Benzinga it does not give a forecast of
+direction that can be traded after costs.
 
 ## Limits
 
-- Results are for 100 heavily traded stocks; thinly traded stocks may behave differently.
-- The prediction starts at the clock start (the next 5-minute bar, or the next open), not at the instant of publication.
-- Benzinga's timestamp can trail the real event (a press release or an analyst note), so some reaction happens before the article.
-- News in the last hour of trading has no 60-minute target and is left out of these scores.
-- Summaries exist only from 2020 on, and never for the fastest headlines.
-- The neural models use one fixed size each; only early stopping was tuned.
+- **Stocks:** 100 heavily traded US stocks; thinly traded stocks may behave differently.
+- **One news source:** Benzinga via Alpaca. Its delay behind the real event is irregular (Part B); faster
+  sources (press-release wires, Dow Jones, Bloomberg) have no free history.
+- **Reused test periods:** the 2024–2025 holdout was used by studies 2, 3 (twice) and 4, and 2026 by
+  studies 3 and 4, so for study 4 they are reruns of periods already seen, not fresh tests.
+- **2026 news feed:** Benzinga's 2026 feed looks different (39% of articles stamped at exactly :01 or :31
+  past the hour against 6% in 2025, twice as many stock-mornings with news), which weakens 2026 results.
+- **Relevance filter:** keyword-based (company names, round-up and filler patterns); checked by hand on
+  random samples but not perfect.
+- **Earnings dates** are taken from earnings headlines in the news itself.
+- **Trading results** assume 0.10% cost per leg; real after-hours and pre-market spreads are wider.
+- **Study 1:** the prediction starts at the clock start (the next 5-minute bar, or the next open); news in
+  the last hour of trading has no 60-minute target; summaries exist only from 2020; the neural models use
+  one fixed size each.
+- **Side experiments that did not help** (LLM headline scores, the He 2023 word-count method, a larger
+  embedding model, fine-tuned FinBERT) are described in the README; their code is in git history.

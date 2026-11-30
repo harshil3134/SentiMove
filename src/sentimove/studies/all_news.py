@@ -317,7 +317,7 @@ def run(mode: str = "dev") -> None:
 def timing_check(first: str = "2020-01-01", last: str = "2024-01-01") -> pd.DataFrame:
     """During trading hours: how well the tone of a news burst lines up with the stock's move in windows
     before and after publication (AUROC; 0.50 = unrelated). Development years only.
-    Writes outputs/all_news_dev/intraday_timing.csv."""
+    Part B (timing analysis). Writes outputs/timing/tone_windows_5min.csv."""
     from sklearn.metrics import roc_auc_score
     use_final_paths()
     table = pd.read_parquet(config.ALL_NEWS_DIR / "intraday.parquet")
@@ -332,8 +332,8 @@ def timing_check(first: str = "2020-01-01", last: str = "2024-01-01") -> pd.Data
         rows.append({"window": label, "events": len(d), "auroc_all": roc_auc_score(d[col] > 0, d["b_fb_tone"]),
                      "auroc_strong_tone": roc_auc_score(strong[col] > 0, strong["b_fb_tone"])})
     out = pd.DataFrame(rows)
-    (config.OUTPUT_DIR / "all_news_dev").mkdir(parents=True, exist_ok=True)
-    out.round(4).to_csv(config.OUTPUT_DIR / "all_news_dev" / "intraday_timing.csv", index=False)
+    (config.OUTPUT_DIR / "timing").mkdir(parents=True, exist_ok=True)
+    out.round(4).to_csv(config.OUTPUT_DIR / "timing" / "tone_windows_5min.csv", index=False)
     return out
 
 
@@ -395,8 +395,8 @@ DESIGNS["intraday after"] = ("intraday_window", "Xpost", WIN_PRICE, news_columns
 def run_window(mode: str = "dev") -> None:
     """The intraday window designs: whole window (P-30 -> P+30) with both models and every feature set;
     before (P-30 -> P) and after (P -> P+30) and the no-reaction-articles check with LightGBM.
-    Writes window_*.csv into outputs/all_news_<mode>/."""
-    out = config.OUTPUT_DIR / f"all_news_{mode}"
+    Part B (timing analysis), not a forecast. Writes outputs/timing/window_<mode>_metrics.csv and _comparisons.csv."""
+    out = config.OUTPUT_DIR / "timing"
     out.mkdir(parents=True, exist_ok=True)
     plan = [("intraday explain", "excess", config.NV_MODELS, None, ""),
             ("intraday explain", "beta", ["lightgbm"], ["price", "price+news+emb"], ""),
@@ -410,5 +410,5 @@ def run_window(mode: str = "dev") -> None:
         tag = {"design": design + (" (no reaction articles)" if suffix else ""), "target": target, "rows": "all"}
         metrics.append(m.assign(**tag))
         comparisons.append(c.assign(**tag))
-        pd.concat(metrics).to_csv(out / "window_metrics.csv", index=False)
-        pd.concat(comparisons).to_csv(out / "window_comparisons.csv", index=False)
+        pd.concat(metrics).to_csv(out / f"window_{mode}_metrics.csv", index=False)
+        pd.concat(comparisons).to_csv(out / f"window_{mode}_comparisons.csv", index=False)

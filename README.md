@@ -1,28 +1,35 @@
 # SentiMove
 
-**Does what the news says help predict how a stock moves next, beyond what prices alone tell us?**
+**Does what the news says help predict how a stock moves next, beyond what prices alone tell us? And when
+exactly does the price react?**
 
-A little, and reliably, for **how big** the move will be and **whether a large move is coming**: 2–5% better in
-every test period, including a one-time test on 2026 data that nobody looked at while designing the study.
-Not for **up vs down**, and not enough to trade on after costs.
+- **Overnight, news has a large effect:** reading every relevant article published since the close, news
+  accounts for much of the move to the next open (direction AUROC 0.53 → 0.63 in 2020–2023, 0.60 in
+  2024–2025; size and large-move predictions 5.6–8.4% better).
+- **But it is priced in fast:** by 9:00 am pre-market trading has absorbed most of it, and during trading
+  hours 80–84% of the price reaction comes **before** the Benzinga article is published.
+- **So** news helps explain moves and predict how big they will be, but not give a direction forecast that
+  can be traded after costs.
 
 Data: Benzinga news with exact publication times and 5-minute prices from Alpaca, for the 100 most heavily
 traded US stocks plus SPY, January 2016 to November 2026.
 
-**See the results:** open [`notebooks/results.ipynb`](notebooks/results.ipynb). It reads only the saved
-results, so it needs no data and no training. The full report with charts is in
-[`outputs/report/report.md`](outputs/report/report.md).
+**See the results:** the report has two parts. [`outputs/report/report.md`](outputs/report/report.md) holds
+the prediction studies, with key findings, conclusion and limits.
+[`outputs/report/timing.md`](outputs/report/timing.md) holds the timing analysis. The notebook
+[`notebooks/results.ipynb`](notebooks/results.ipynb) reads only saved results (no data or training needed).
 
-## Results
+## Part A: prediction studies
 
-Three studies. Each test period is predicted by models trained only on earlier years. A gain counts as **real**
+Four studies. Each test period is predicted by models trained only on earlier years. A gain counts as **real**
 only if it survives a day-block bootstrap with Holm correction.
 
 | Study | Question | Main result |
 |---|---|---|
 | **1. Intraday** | the 60 minutes after news (all news) | Direction is a coin flip (AUROC 0.51). Size is predictable: **5.9%** less error than a simple baseline in 2020–2023 and **4.4%** in the 2024–2025 holdout, mostly from timing and volatility. The headline itself adds only 0.3–0.6%. |
 | **2. Overnight** | news outside trading hours, publication → next open | The news content cuts the size error by **3.6%** in 2020–2023 and **4.1%** in the holdout. Its help on direction (AUROC 0.551 → 0.577) mostly disappears in the holdout (0.552 → 0.559). |
-| **3. News value** (main) | study 2 against a strong price model, with FinBERT embeddings | The news improves size and large-move predictions in all three periods (table below). The direction edge fades to nothing by 2026. |
+| **3. News value** | study 2 against a strong price model, with FinBERT embeddings | The news improves size and large-move predictions in all three periods (table below). The direction edge fades to nothing by 2026. |
+| **4. Every relevant article** (main) | studies 2–3 read only the first headline; study 4 reads all of them | News explains the overnight move far better (direction AUROC 0.63), but little is left by 9:00 am (section below). |
 
 **Study 3: error removed by adding the news to the price model** (✓ = real):
 
@@ -145,22 +152,41 @@ Study 4 (`run_all_news.py`, `src/sentimove/studies/all_news.py`) fixes both:
   9:00, so the forecast design gains little, and the nightly long/short earns about 0% after costs
   in 2024–2026.
 - **During trading hours, news does not predict the next hour's direction,** even with the whole day's
-  articles; it helps a little with size. The reason is timing. Headline tone lines up best with the
-  price move in the 30 minutes **before** publication (AUROC 0.548 for strongly worded headlines), less
-  with the first minutes after it (0.525), and not at all with the next hour (0.499). Benzinga often
-  reports an event a few minutes after the market has already reacted. Overnight, the market is closed
-  when news arrives, so the effect is still ahead and measurable.
-- **Around an article during trading** (the move from 30 minutes before publication to 30 minutes after),
-  news helps measure how big the move is: large moves +3.3% and +4.4%, size +1.5% and +1.9%
-  (2020–23 and 2024–25, ✓). It doesn't help with direction: AUROC 0.510 → 0.524, then no gain. The
-  next steps to test are 1-minute bars and a faster news source.
+  articles; it helps a little with size. Part B explains why.
 - **2026 is weaker because the news feed changed.** 39% of 2026 articles are stamped at exactly :01 or
   :31 past the hour (6% in 2025), and the number of stock-mornings with news nearly doubled while
   earnings articles per morning fell. The model trained on 2016–2025 faces thinner, machine-made news.
 - The explain design's nightly long/short (about 1.4% a night) is **not** a trading result: it uses news
   published during the move it measures.
 
-Results: `outputs/all_news_dev/` (with `intraday_timing.csv`), `outputs/all_news_holdout/`, `outputs/all_news_final_2026/`; report section 11 and figures 14–15 in `outputs/report/`.
+Results: `outputs/all_news_dev/`, `outputs/all_news_holdout/`, `outputs/all_news_final_2026/`; report section 11 and figure 14.
+
+## Part B: timing analysis (when do prices react?)
+
+Kept separate from the prediction studies because it looks at prices on both sides of each article, so
+it explains rather than predicts (`run_timing.py`, `src/sentimove/studies/timing.py`, report
+[`timing.md`](outputs/report/timing.md)). Data: 1-minute bars for the 100 stocks and SPY (2016–2026) and
+15,942 SEC 8-K/6-K filings with acceptance times to the second.
+
+![Price path around a Benzinga article](outputs/report/fig16_minute_reaction.png)
+
+- **The price reacts before the article.** On average 80% (positive headlines) and 84% (negative) of the
+  move from 30 minutes before to 30 minutes after a trading-hours article happens before publication.
+  Headline tone matches the move 1–5 minutes before publication (AUROC 0.534, strongly worded headlines)
+  and hardly at all after (0.507).
+- **Benzinga's delay is irregular.** Against SEC filings of the same event, Benzinga is usually first on
+  earnings (it publishes the press release before the 8-K), but on executive changes, deals and guidance
+  it is often minutes late and 25–36% of the time over an hour late. For big moves, the biggest 1-minute
+  jump comes before the article 60% of the time (35% after), typically 5–22 minutes before.
+- **Around an article** (30 minutes before to 30 after), news helps measure how big the move is (large
+  moves +3–4%, size +1.5–2% in 2020–2025) but not its direction (AUROC 0.51–0.53).
+- **What is usable at publication:** when a headline confirms the move of the previous 30 minutes, the move
+  continues slightly (+0.06% in the next 30 minutes); when it contradicts it, it reverses slightly. Far
+  smaller than trading costs.
+- SEC filings are too few (about 15 per stock per year, 1–2 during trading hours) to model directly; they
+  serve as exact timestamps for checking Benzinga.
+
+Results: `outputs/timing/`; figures 15–16.
 
 ## How it works
 
@@ -198,15 +224,19 @@ run_overnight.py      3. study 2: train, compare, report
 run_news_value.py     4. study 3: MODE = dev / holdout / final_2026
 run_all_news.py       5. study 4, all-news design: MODE = dev / holdout / final_2026
 build_2026.py         data for the one-time 2026 test
+run_timing.py         Part B: SEC filings, 1-minute bars, timing analyses, timing.md
 
 src/sentimove/
-  data/         Alpaca client, stock list, downloads, trading calendar, the 2026 copy
+  data/         Alpaca client, stock list, downloads, trading calendar, the 2026 copy,
+                SEC EDGAR filings (edgar.py), 1-minute bars (minute_bars.py)
   events/       articles -> news events (+ control times); targets (what happened next)
-  features/     price context, news content, FinBERT, daily market features, embeddings
+  features/     price context, news content, FinBERT, daily market features, embeddings,
+                relevance filter and the relevant-article table (study 4)
   models/       ridge, elastic net, LightGBM, random forest, MLP, GRU (one file each)
   evaluation/   walk-forward splits, baselines, scores, "is the gain real?" (bootstrap + Holm)
-  studies/      studies 1-2 (train.py, holdout.py), study 3 (news_value.py), study 4 (all_news.py)
-  report/       tables and charts -> outputs/report/
+  studies/      studies 1-2 (train.py, holdout.py), study 3 (news_value.py), study 4 (all_news.py),
+                Part B (timing.py)
+  report/       tables and charts -> outputs/report/report.md (Part A) and timing.md (Part B)
 tests/          timing rules, no look-ahead, splits, models, report helpers
 notebooks/      results.ipynb: every result, from the saved CSVs
 outputs/        saved results (CSVs and charts; large forecast files are not in git)
@@ -232,6 +262,8 @@ Then, in order. Each script has its few choices (which steps, which test) at its
 | Study 2 | `python run_overnight.py` | about 30 min |
 | Study 3, 2020–2023 | `python run_news_value.py` | about 40 min |
 | 2026 data | `python build_2026.py` | about 1 h |
+| Study 4 | `python run_all_news.py` (set `STEPS` to the full list the first time) | about 2–3 h for all three test periods |
+| Part B | `python run_timing.py` (needs `SEC_CONTACT_EMAIL` in `.env`) | 1-minute bars about 1 h (3 GB); analyses a few minutes |
 
 The 2024–2025 holdout and the 2026 test refuse to run a second time (a `DONE` marker in their output folder),
 so their saved results are final. PyTorch and LightGBM cannot share one process on a Mac, so the code keeps
