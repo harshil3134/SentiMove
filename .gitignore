@@ -9,7 +9,7 @@ __pycache__/
 .env
 
 # data stays local; results are shared except the large forecast files and logs
-data/
+/data/
 outputs/*
 !outputs/report/
 !outputs/models/
@@ -59,3 +59,6 @@ outputs/all_news_holdout/*
 outputs/all_news_final_2026/*
 !outputs/all_news_final_2026/*.csv
 !outputs/all_news_final_2026/DONE
+!outputs/edgar/
+outputs/edgar/*
+!outputs/edgar/*.csv
