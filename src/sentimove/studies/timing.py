@@ -157,3 +157,117 @@ def reaction_paths(first: str = "2016-03-01", last: str = "2026-11-14") -> pd.Da
     (config.OUTPUT_DIR / "timing").mkdir(parents=True, exist_ok=True)
     out.round(5).to_csv(config.OUTPUT_DIR / "timing" / "minute_paths.csv", index=False)
     return out
+
+
+# ------------------------------------------------------------------ how late is Benzinga?
+SAME_EVENT = [("earnings", r"2\.02", r"\bEPS\b|Q[1-4]|quarter|results|revenue|sales"),
+              ("executive change", r"5\.02", r"\bCEO\b|\bCFO\b|\bCOO\b|chief|president|appoint|names|named|resign|steps? down|retire|depart|succeed|board"),
+              ("deal / agreement", r"1\.01|2\.01", r"acqui|merger|agreement|deal|to buy|purchase|stake|transaction"),
+              ("guidance / presentation", r"7\.01", r"guidance|outlook|sees|expects|reaffirm|forecast|investor day|presentation")]
+
+
+def edgar_lag(last: str = "2026-11-14") -> pd.DataFrame:
+    """Minutes from each SEC filing to the first Benzinga headline on the SAME event (same stock, matching
+    keywords, from 2 hours before to 24 hours after). Negative = Benzinga first (usually the company's press
+    release went out before the 8-K). Keyword matching is approximate. Writes outputs/timing/edgar_lag.csv."""
+    use_final_paths()
+    f = pd.read_parquet(config.DATA_DIR / "edgar" / "filings.parquet")
+    f = f[f["accepted"] < pd.Timestamp(last, tz="UTC")]
+    items = f["items"].fillna("")
+    rows = []
+    for kind, item_pattern, head_pattern in SAME_EVENT:
+        for ticker, g in f[items.str.contains(item_pattern)].groupby("ticker"):
+            news = pd.read_parquet(config.NEWS_DIR / f"{ticker}.parquet", columns=["created_at", "headline"]).sort_values("created_at")
+            news = news[news["headline"].str.contains(head_pattern, case=False, regex=True)]
+            t = to_ns(news["created_at"])
+            acc = to_ns(g["accepted"])
+            i = np.searchsorted(t, acc - 120 * MIN)
+            found = (i < len(t))
+            first = t[np.clip(i, 0, max(len(t) - 1, 0))] if len(t) else np.full(len(acc), np.nan)
+            lag = np.where(found, (first - acc) / MIN, np.nan) if len(t) else np.full(len(acc), np.nan)
+            lag[lag > 24 * 60] = np.nan
+            rows.append(pd.DataFrame({"kind": kind, "lag_min": lag}).dropna())
+    m = pd.concat(rows, ignore_index=True)
+
+    def summary(s):
+        return pd.Series({"matched": len(s), "benzinga_first": (s < 0).mean(), "within_10_min": ((s >= 0) & (s <= 10)).mean(),
+                          "10_to_60_min": ((s > 10) & (s <= 60)).mean(), "over_1_hour": (s > 60).mean(), "median_min": s.median()})
+    table = m.groupby("kind")["lag_min"].apply(summary).unstack()
+    (config.OUTPUT_DIR / "timing").mkdir(parents=True, exist_ok=True)
+    table.round(3).to_csv(config.OUTPUT_DIR / "timing" / "edgar_lag.csv")
+    return table
+
+
+def jump_timing(min_move: float = 1.0) -> pd.DataFrame:
+    """For big moves around strongly worded articles during trading (over `min_move`% vs SPY within ±30 min),
+    the minute of the biggest 1-minute jump in the headline's direction, relative to publication. With a
+    symmetric window, random timing would put half the jumps before the article. Writes jump_timing.csv."""
+    use_final_paths()
+    market = pd.read_parquet(MINUTE_DIR / f"{config.MARKET_SYMBOL}.parquet", columns=["t", "c"]).sort_values("t")
+    mt, mc = to_ns(market["t"]), market["c"].to_numpy(float)
+    calendar = build_calendar(pd.read_parquet(config.BARS_DIR / f"{config.MARKET_SYMBOL}.parquet"))
+    opens, closes = to_ns(calendar["open"]), to_ns(calendar["close"])
+    articles = pd.read_parquet(config.ALL_NEWS_DIR / "articles.parquet", columns=["ticker", "created_at", "fb_tone"])
+    articles = articles[articles["fb_tone"].abs() > 0.8]
+    found = []
+    for ticker, a in articles.groupby("ticker"):
+        bars = pd.read_parquet(MINUTE_DIR / f"{ticker}.parquet", columns=["t", "c"]).sort_values("t")
+        t, c = to_ns(bars["t"]), bars["c"].to_numpy(float)
+        p = to_ns(a["created_at"])
+        day = np.searchsorted(opens, p, side="right") - 1
+        ok = (day >= 0) & (p - 35 * MIN >= opens[np.clip(day, 0, None)]) & (p + 35 * MIN <= closes[np.clip(day, 0, None)])
+        if not ok.any():
+            continue
+        p, tone = p[ok], a["fb_tone"].to_numpy()[ok]
+        grid = p[:, None] + OFFSETS[None, :] * MIN
+        own = _price_at(t, c, grid.ravel()).reshape(grid.shape)
+        mkt = _price_at(mt, mc, grid.ravel()).reshape(grid.shape)
+        step = np.zeros(grid.shape)
+        step[:, 1:] = np.nan_to_num((own[:, 1:] / own[:, :-1] - mkt[:, 1:] / mkt[:, :-1]) * 100)
+        total = (own[:, -1] / own[:, 0] - mkt[:, -1] / mkt[:, 0]) * 100
+        jump = np.argmax(np.abs(step), axis=1)
+        size = step[np.arange(len(step)), jump]
+        keep = (np.abs(total) > min_move) & (np.sign(size) == np.sign(tone))
+        found.append(-OFFSETS[jump][keep])                       # minutes from the jump to publication
+    delay = pd.Series(np.concatenate(found))
+    bins = [-31, -6, -1, 0, 1, 5, 15, 30]
+    labels = ["6-30 min after the article", "1-5 min after", "same minute", "1 min before", "2-5 min before",
+              "6-15 min before", "16-30 min before"]
+    table = pd.cut(delay, bins=bins, labels=labels).value_counts().reindex(labels).rename("events").to_frame()
+    table["share"] = table["events"] / table["events"].sum()
+    table.loc["all", "events"] = len(delay)
+    table.loc["all", "share"] = (delay > 0).mean()                  # share of jumps before the article
+    table["note"] = ""
+    table.loc["all", "note"] = (f"jump before article {100 * (delay > 0).mean():.0f}%, after {100 * (delay < 0).mean():.0f}%; "
+                                f"when before, median {delay[delay > 0].median():.0f} min (middle half "
+                                f"{delay[delay > 0].quantile(.25):.0f}-{delay[delay > 0].quantile(.75):.0f})")
+    table.round(4).to_csv(config.OUTPUT_DIR / "timing" / "jump_timing.csv")
+    return table
+
+
+def continuation(min_pre: float = 0.5) -> pd.DataFrame:
+    """Known at publication: the move of the previous 30 minutes. Does the next 30 minutes continue it, and does
+    it matter whether the headline's tone agrees with it? Strongly worded articles during trading.
+    Writes outputs/timing/continuation.csv."""
+    use_final_paths()
+    market = pd.read_parquet(MINUTE_DIR / f"{config.MARKET_SYMBOL}.parquet", columns=["t", "c"]).sort_values("t")
+    calendar = build_calendar(pd.read_parquet(config.BARS_DIR / f"{config.MARKET_SYMBOL}.parquet"))
+    articles = pd.read_parquet(config.ALL_NEWS_DIR / "articles.parquet", columns=["ticker", "created_at", "fb_tone"])
+    parts = []
+    for ticker, a in articles.groupby("ticker"):
+        m = window_moves(ticker, to_ns(a["created_at"]), market, calendar)
+        parts.append(pd.concat([a.reset_index(drop=True), m], axis=1))
+    d = pd.concat(parts, ignore_index=True).dropna(subset=["-30..-5", "+5..+30"])
+    chain = lambda cols: np.prod([1 + d[c] / 100 for c in cols], axis=0) * 100 - 100
+    d["pre"], d["post"] = chain(["-30..-5", "-5..-1", "-1..+0"]), chain(["+0..+1", "+1..+5", "+5..+30"])
+    d = d[(d["pre"] != 0) & (d["post"] != 0) & (d["pre"].abs() > min_pre)]
+    strong = d[d["fb_tone"].abs() > 0.8]
+    agree = np.sign(strong["pre"]) == np.sign(strong["fb_tone"])
+    rows = []
+    for label, g in [("headline agrees with the earlier move", strong[agree]), ("headline contradicts the earlier move", strong[~agree]),
+                     ("all articles", d)]:
+        rows.append({"case": label, "events": len(g), "move_continues": (np.sign(g["post"]) == np.sign(g["pre"])).mean(),
+                     "mean_next_30_min_in_earlier_direction_pct": (np.sign(g["pre"]) * g["post"]).mean()})
+    table = pd.DataFrame(rows)
+    table.round(4).to_csv(config.OUTPUT_DIR / "timing" / "continuation.csv", index=False)
+    return table

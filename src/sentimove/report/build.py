@@ -291,6 +291,8 @@ def run() -> None:
     news_value = news_value_section(out)
     from sentimove.report.all_news import section as all_news_section
     all_news = all_news_section(out)
+    from sentimove.report.timing import section as timing_section
+    timing = timing_section(out)
 
     best_err = mean.loc[("size", *BEST), "mae"]
     best_auc = mean.loc["direction"]["auroc"].drop(index=["coin_flip", "last_30min_sign"], level=0, errors="ignore").max()
@@ -389,6 +391,8 @@ By headline type (an event can have several types):
 {news_value}
 
 {all_news}
+
+{timing}
 ## Limits
 
 - Results are for 100 heavily traded stocks; thinly traded stocks may behave differently.

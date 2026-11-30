@@ -1,0 +1,4 @@
+case,events,move_continues,mean_next_30_min_in_earlier_direction_pct
+headline agrees with the earlier move,3332,0.5159,0.0618
+headline contradicts the earlier move,2259,0.4719,-0.0184
+all articles,18029,0.4929,0.0234

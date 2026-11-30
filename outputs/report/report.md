@@ -395,6 +395,79 @@ Around an article, the news helps measure how big the move is (large moves +3–
 about +1.5–2%), but not its direction (AUROC 0.51–0.53), far weaker than overnight (0.63). With 5-minute
 bars and Benzinga's timestamps, the reaction is mostly over, or happened earlier than the window.
 
+
+## 12. When does the price react? A minute-by-minute look (1-minute bars)
+
+1-minute prices for the 100 stocks and SPY (2016–2026), around 88,638 Benzinga articles and 1,463 SEC
+filings published during trading hours (at least 35 minutes after the open and before the close).
+
+![](fig16_minute_reaction.png)
+
+On average, 80% (positive headlines) and 84% (negative headlines) of the move from 30 minutes before to
+30 minutes after the article happens **before** it is published.
+
+**Headline tone against the move in each window** (AUROC for strongly worded headlines; 0.50 = unrelated):
+
+| window (minutes from publication) | Benzinga articles, all | Benzinga articles, no reaction articles | Benzinga articles, earnings |
+|---|---|---|---|
+| -30..-5 | 0.525 | 0.519 | 0.532 |
+| -5..-1 | 0.534 | 0.528 | 0.531 |
+| -1..+0 | 0.519 | 0.519 | 0.509 |
+| +0..+1 | 0.507 | 0.507 | 0.496 |
+| +1..+5 | 0.502 | 0.503 | 0.485 |
+| +5..+30 | 0.506 | 0.506 | 0.513 |
+
+The tone matches the move 1–5 minutes before publication best, and hardly at all afterwards.
+
+### How late is Benzinga?
+
+Two checks, both approximate. First, each SEC filing (exact time) against the first Benzinga headline on
+the same event (same stock, matching keywords):
+
+| SEC filing type | matched | Benzinga first | within 10 min | 10-60 min | over 1 hour | median gap (min) |
+|---|---|---|---|---|---|---|
+| deal / agreement | 244 | 33% | 21% | 11% | 36% | 7.2 |
+| earnings | 4,253 | 70% | 22% | 4% | 4% | -2.8 |
+| executive change | 638 | 41% | 24% | 10% | 25% | 2.9 |
+| guidance / presentation | 832 | 28% | 30% | 14% | 28% | 6.2 |
+
+For earnings, Benzinga usually publishes the company's press release minutes before the 8-K is filed. For
+unscheduled news (executive changes, deals, guidance) it is often minutes, and a quarter to a third of the
+time over an hour, behind.
+
+Second, for 1,839 big moves (over 1% within ±30 minutes, the biggest 1-minute jump in the headline's
+direction), where that jump fell relative to the article (jump before article 60%, after 35%; when before, median 14 min (middle half 5-22)):
+
+| biggest 1-minute jump came | events | share |
+|---|---|---|
+| 6-30 min after the article | 468 | 25.4% |
+| 1-5 min after | 174 | 9.5% |
+| same minute | 95 | 5.2% |
+| 1 min before | 93 | 5.1% |
+| 2-5 min before | 190 | 10.3% |
+| 6-15 min before | 326 | 17.7% |
+| 16-30 min before | 493 | 26.8% |
+
+**The delay is not fixed:** it varies by type of news and from story to story, so timestamps cannot be
+corrected by a constant shift. Some articles also report a move rather than cause it ("shares see session
+lows").
+
+### What can still be used at publication
+
+Starting the target at the price jump before the article would use information not available at that time
+(look-ahead bias), so it can only *explain* jumps, not forecast them. What is known at publication is the
+move of the previous 30 minutes. Whether the next 30 minutes continue it (moves over 0.5%):
+
+| case | events | next 30 min continue the move | mean next-30-min move in that direction (%) |
+|---|---|---|---|
+| headline agrees with the earlier move | 3,332 | 51.6% | 0.062 |
+| headline contradicts the earlier move | 2,259 | 47.2% | -0.018 |
+| all articles | 18,029 | 49.3% | 0.023 |
+
+When the headline confirms the move so far, it continues slightly (+0.06% on average); when it contradicts
+it, it reverses slightly. Real but far smaller than trading costs, consistent with the intraday models
+finding no tradeable direction signal.
+
 ## Limits
 
 - Results are for 100 heavily traded stocks; thinly traded stocks may behave differently.
