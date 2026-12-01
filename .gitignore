@@ -62,3 +62,8 @@ outputs/all_news_final_2026/*
 !outputs/timing/
 outputs/timing/*
 !outputs/timing/*.csv
+!outputs/tuning/
+outputs/tuning/*
+!outputs/tuning/*.csv
+!outputs/tuning/*.md
+!outputs/tuning/*.png

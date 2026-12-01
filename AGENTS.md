@@ -30,6 +30,9 @@ Two parts. **Part A, four prediction studies** (forecasts from what was known at
 filing times, 80-84% of the price move around a trading-hours article happens before Benzinga publishes
 it, and Benzinga's delay is irregular.
 
+**Tuning check** (`run_tuning.py`, 2020-2023 only): an Optuna search per fold for five models and six
+LightGBM input changes barely move the results (LightGBM +0.002 AUROC); see `outputs/tuning/tuning.md`.
+
 Read `README.md` and `docs/pipeline.md` first, then `outputs/report/report.md` (Part A, with key findings,
 conclusion and limits) and `outputs/report/timing.md` (Part B).
 
@@ -44,6 +47,7 @@ conclusion and limits) and `outputs/report/timing.md` (Part B).
 | `build_2026.py` | Data for the one-time 2026 test: download, combine, then the same build steps on a copy. |
 | `run_all_news.py` | Study 4. `STEPS` (score, articles, build, run) and `MODE` at the top. |
 | `run_timing.py` | Part B. `STEPS`: edgar, minute_bars, window, analyses, report. Needs `SEC_CONTACT_EMAIL` in `.env`. |
+| `run_tuning.py` | Tuning check: `STEPS` search, report; `MODELS`. Search code `studies/tuning.py`, write-up `report/tuning.py`. Development years only. |
 
 ## 2. Getting the data (`src/sentimove/data/`)
 

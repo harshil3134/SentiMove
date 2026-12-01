@@ -239,6 +239,21 @@ def load_design(design: str, target: str, before: str, suffix: str = "") -> tupl
     return table, emb, sets
 
 
+def embed_fold(table: pd.DataFrame, emb: np.ndarray, train_idx, test_idx, n: int = config.NV_PCA):
+    """Train and test rows of one fold with the mean headline embedding squeezed to `n` numbers
+    (columns emb_00 ...). The PCA is fitted on this fold's training rows only."""
+    both = np.concatenate([train_idx, test_idx])
+    fit = emb[train_idx].astype(np.float32)
+    pca = PCA(n_components=n, random_state=config.SEED).fit(fit[~np.isnan(fit).any(axis=1)])
+    part = table.loc[both].copy()
+    e = emb[both].astype(np.float32)
+    ok = ~np.isnan(e).any(axis=1)
+    squeezed = np.full((len(both), n), np.nan)
+    squeezed[ok] = pca.transform(e[ok])
+    part[[f"emb_{i:02d}" for i in range(n)]] = squeezed
+    return part.loc[train_idx], part.loc[test_idx]
+
+
 def run_design(design: str, target: str, mode: str, models: list[str], set_names: list[str] | None = None,
                suffix: str = "") -> pd.DataFrame:
     """Forecasts for one design and target. mode "dev" = walk-forward 2020-2023; "holdout" = train before 2024,
@@ -252,16 +267,7 @@ def run_design(design: str, target: str, mode: str, models: list[str], set_names
     plan = walk_forward(table, config.TEST_YEARS) if mode == "dev" else holdout_split(table, test_from)
     preds = []
     for year, train_idx, test_idx in plan:
-        both = np.concatenate([train_idx, test_idx])
-        fit = emb[train_idx].astype(np.float32)
-        pca = PCA(n_components=config.NV_PCA, random_state=config.SEED).fit(fit[~np.isnan(fit).any(axis=1)])
-        part = table.loc[both].copy()
-        e = emb[both].astype(np.float32)
-        ok = ~np.isnan(e).any(axis=1)
-        squeezed = np.full((len(both), config.NV_PCA), np.nan)
-        squeezed[ok] = pca.transform(e[ok])
-        part[EMB] = squeezed
-        train, test = part.loc[train_idx], part.loc[test_idx]
+        train, test = embed_fold(table, emb, train_idx, test_idx)
         threshold = np.percentile(train["magnitude"], config.NV_LARGE_PCT)
         large_train = train.assign(direction=(train["magnitude"] > threshold).astype(float))
         large_test = (test["magnitude"] > threshold).astype(float).to_numpy()

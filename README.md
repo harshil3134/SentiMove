@@ -161,6 +161,23 @@ Study 4 (`run_all_news.py`, `src/sentimove/studies/all_news.py`) fixes both:
 
 Results: `outputs/all_news_dev/`, `outputs/all_news_holdout/`, `outputs/all_news_final_2026/`; report section 11 and figure 14.
 
+## Hyperparameter tuning check (study 4, overnight)
+
+Were the results held back by the small fixed grids? `run_tuning.py` (`src/sentimove/studies/tuning.py`)
+re-runs the explain and forecast designs on 2020–2023 only, with an Optuna search inside each training
+period (last two training years as validation) for ridge, elastic net, LightGBM, random forest and MLP,
+plus six changes to LightGBM's inputs. Holdout and 2026 untouched. Write-up:
+[`outputs/tuning/tuning.md`](outputs/tuning/tuning.md).
+
+![Current vs tuned AUROC](outputs/tuning/fig17_tuning.png)
+
+- Tuning moves up/down AUROC by at most ±0.005 for most models; LightGBM +0.002 on both designs.
+- Biggest gains where the old grid was weakest: random forest (large moves +2–2.6% log loss), elastic net
+  on the forecast design (0.543 → 0.558).
+- No LightGBM input change beats tuned LightGBM; ranking inputs within the morning and volatility-scaled
+  size targets hurt large-move and size forecasts by 2–7%.
+- The news gain survives tuning: explain-design AUROC about 0.53 → 0.63 for every model.
+
 ## Part B: timing analysis (when do prices react?)
 
 Kept separate from the prediction studies because it looks at prices on both sides of each article, so
@@ -225,6 +242,7 @@ run_news_value.py     4. study 3: MODE = dev / holdout / final_2026
 run_all_news.py       5. study 4, all-news design: MODE = dev / holdout / final_2026
 build_2026.py         data for the one-time 2026 test
 run_timing.py         Part B: SEC filings, 1-minute bars, timing analyses, timing.md
+run_tuning.py         tuning check: Optuna search + LightGBM input changes, study 4, 2020-2023
 
 src/sentimove/
   data/         Alpaca client, stock list, downloads, trading calendar, the 2026 copy,
@@ -264,6 +282,7 @@ Then, in order. Each script has its few choices (which steps, which test) at its
 | 2026 data | `python build_2026.py` | about 1 h |
 | Study 4 | `python run_all_news.py` (set `STEPS` to the full list the first time) | about 2–3 h for all three test periods |
 | Part B | `python run_timing.py` (needs `SEC_CONTACT_EMAIL` in `.env`) | 1-minute bars about 1 h (3 GB); analyses a few minutes |
+| Tuning check | `python run_tuning.py` (after study 4) | about 3 h (resumable per design and model) |
 
 The 2024–2025 holdout and the 2026 test refuse to run a second time (a `DONE` marker in their output folder),
 so their saved results are final. PyTorch and LightGBM cannot share one process on a Mac, so the code keeps
