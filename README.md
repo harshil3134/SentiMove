@@ -5,7 +5,7 @@ exactly does the price react?**
 
 - **Overnight, news has a large effect:** reading every relevant article published since the close, news
   accounts for much of the move to the next open (direction AUROC 0.53 → 0.63 in 2020–2023, 0.60 in
-  2024–2025; size and large-move predictions 5.6–8.4% better).
+  2024–2025; LightGBM's size and large-move predictions 5.6–8.4% better).
 - **But it is priced in fast:** by 9:00 am pre-market trading has absorbed most of it, and during trading
   hours 80–84% of the price reaction comes **before** the Benzinga article is published.
 - **So** news helps explain moves and predict how big they will be, but not give a direction forecast that
@@ -16,7 +16,9 @@ traded US stocks plus SPY, January 2016 to November 2026.
 
 **See the results:** the report has two parts. [`outputs/report/report.md`](outputs/report/report.md) holds
 the three prediction studies, with data and preprocessing, key findings, conclusion and limits.
-[`outputs/report/timing.md`](outputs/report/timing.md) holds the timing analysis. The notebook
+[`outputs/report/timing.md`](outputs/report/timing.md) holds the timing analysis, and
+[`outputs/report/earlier_design.md`](outputs/report/earlier_design.md) the first, one-headline version of
+the studies. The notebook
 [`notebooks/results.ipynb`](notebooks/results.ipynb) reads only saved results (no data or training needed).
 
 ## Part A: prediction studies
@@ -220,6 +222,30 @@ outputs/        saved results (CSVs and charts; large forecast files are not in 
 ```
 
 A file-by-file reading guide is in [`AGENTS.md`](AGENTS.md).
+
+## Get the data
+
+There are three ways in, from no data at all to a full rebuild:
+
+| You want to | You need | Time |
+|---|---|---|
+| Read the results | nothing: every table and chart is in `outputs/` (in git), and `notebooks/results.ipynb` reads only those | none |
+| Rerun the three studies and the tuning check | the study data bundle, `sentimove_data.zip` (about 2 GB), from the link below | about 3 h |
+| Rebuild everything from the raw sources | a free Alpaca account (API key and secret) | about 6–8 h (see Reproduce) |
+
+**Study data bundle:** DATA_LINK_HERE
+
+It holds `final_2026/`: news and 5-minute bars for the 100 stocks and SPY (2016 to Nov 2026), the
+relevant-article table with its scores, and the overnight and intraday study tables with their FinBERT
+embeddings. Unzip it into `data/`, so that `data/final_2026/` exists, then:
+
+```bash
+python run_studies.py       # walk-forward 2020-2023; the holdout and 2026 are skipped (DONE markers)
+python run_tuning.py        # optional
+```
+
+The news is Benzinga's, licensed through Alpaca, so the bundle is shared only with the course staff, not
+publicly. To rebuild it yourself, use your own Alpaca keys and follow Reproduce.
 
 ## Reproduce
 
