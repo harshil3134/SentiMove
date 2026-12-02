@@ -230,22 +230,18 @@ There are three ways in, from no data at all to a full rebuild:
 | You want to | You need | Time |
 |---|---|---|
 | Read the results | nothing: every table and chart is in `outputs/` (in git), and `notebooks/results.ipynb` reads only those | none |
-| Rerun the three studies and the tuning check | the study data bundle, `sentimove_data.zip` (about 2 GB), from the link below | about 3 h |
+| Rerun the three studies and the tuning check | the study data bundle, `sentimove_data.zip` (about 2 GB, provided separately) | about 3 h |
 | Rebuild everything from the raw sources | a free Alpaca account (API key and secret) | about 6–8 h (see Reproduce) |
 
-**Study data bundle:** DATA_LINK_HERE
-
-It holds `final_2026/`: news and 5-minute bars for the 100 stocks and SPY (2016 to Nov 2026), the
-relevant-article table with its scores, and the overnight and intraday study tables with their FinBERT
-embeddings. Unzip it into `data/`, so that `data/final_2026/` exists, then:
+**Study data bundle.** Download `sentimove_data.zip`, extract it, and put the `final_2026` folder into
+`data/`, so the files sit in `data/final_2026/` (for example `data/final_2026/all_news/overnight.parquet`).
+It holds news and 5-minute bars for the 100 stocks and SPY (2016 to Nov 2026), the relevant-article table
+with its scores, and the overnight and intraday study tables with their FinBERT embeddings. Then:
 
 ```bash
 python run_studies.py       # walk-forward 2020-2023; the holdout and 2026 are skipped (DONE markers)
 python run_tuning.py        # optional
 ```
-
-The news is Benzinga's, licensed through Alpaca, so the bundle is shared only with the course staff, not
-publicly. To rebuild it yourself, use your own Alpaca keys and follow Reproduce.
 
 ## Reproduce
 
