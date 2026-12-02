@@ -78,3 +78,7 @@ outputs/studies_holdout/*
 outputs/studies_final_2026/*
 !outputs/studies_final_2026/*.csv
 !outputs/studies_final_2026/DONE
+
+# Word report: builder (node, figures copy, renders) and the generated .docx
+word_build/
+outputs/report/SentiMove_report.docx
