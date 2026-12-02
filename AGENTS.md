@@ -12,29 +12,30 @@ beyond what prices alone say. Data: Alpaca (Benzinga news with exact times, 5-mi
 100 heavily traded US stocks plus SPY, 2016 to Nov 2026.
 
 Two parts. **Part A, four prediction studies** (forecasts from what was known at the time):
-1. **Intraday** (`run_intraday.py`): the 60-minute move after the clock starts (all news).
-   Direction is a coin flip; size is predictable, mostly from timing and volatility.
-2. **Overnight** (`run_overnight.py`): news outside trading hours, move from the last price at
-   publication P to the next open, minus SPY over the same window.
-3. **News value** (`run_news_value.py`): the overnight study with a stronger price
-   baseline (daily market features) plus FinBERT embeddings, a large-move target and a nightly
-   long/short ranking; tested on 2020-2023, the 2024-2025 holdout, and a one-time 2026 test.
-   Answer: news reliably helps predict **size** and **large moves**, not **direction**; no trading
-   edge after costs in 2026.
-4. **All news** (`run_all_news.py`, the main result): studies 2-3 read only the first headline after the
-   close; study 4 reads every *relevant* article known at prediction time. Designs: explain (close ->
-   open), forecast (9:00 -> open), intraday. Overnight, news explains a lot (direction AUROC 0.63); by
-   9:00 most of it is priced in; during trading hours there is no direction signal.
+**The three main studies** (`run_studies.py`, `studies/main.py`): every one reads every *relevant*
+article known at prediction time (counts, weighted mean scores, min/max, mean FinBERT embedding -> PCA 32).
+1. **Study 1, intraday:** each news burst during trading hours plus the day's earlier news -> next 60 min.
+   No direction signal (AUROC about 0.50).
+2. **Study 2, overnight forecast:** news since the close, prices up to 9:00 -> 9:00 to the open. Small gain
+   (LightGBM 0.575 -> 0.588): by 9:00 most of the news is priced in.
+3. **Study 3, overnight explain:** news since the close, prices up to the close -> close to the open (not a
+   forecast). Every model rises from about 0.53 to 0.62-0.63 (0.60-0.61 in the 2024-2025 holdout).
+Five models x three feature sets (price; + news scores; + embeddings) x three tasks (direction, large, size).
+Outputs: `outputs/studies_<mode>/` (`metrics.csv`, `comparisons.csv` with a `rows` column: all / clean).
+
+**Earlier design** (`run_intraday.py`, `run_overnight.py`, `run_news_value.py`, the earlier study 4 in
+`run_all_news.py`): one headline per event (the first after the close). Kept for comparison in
+`outputs/report/earlier_design.md`; reading every article raises explain AUROC from 0.58 to 0.63.
 
 **Part B, timing analysis** (`run_timing.py`, explanatory, not prediction): with 1-minute bars and SEC
 filing times, 80-84% of the price move around a trading-hours article happens before Benzinga publishes
 it, and Benzinga's delay is irregular.
 
 **Tuning check** (`run_tuning.py`, 2020-2023 only): an Optuna search per fold for five models and six
-LightGBM input changes barely move the results (LightGBM +0.002 AUROC); see `outputs/tuning/tuning.md`.
+LightGBM input changes on studies 2-3 barely move the results (LightGBM +0.002 AUROC); see `outputs/tuning/tuning.md`.
 
-Read `README.md` and `docs/pipeline.md` first, then `outputs/report/report.md` (Part A, with key findings,
-conclusion and limits) and `outputs/report/timing.md` (Part B).
+Read `README.md` and `docs/pipeline.md` first, then `outputs/report/report.md` (Part A: data and preprocessing, the three
+studies, key findings, conclusion and limits), `outputs/report/earlier_design.md` and `outputs/report/timing.md` (Part B).
 
 ## 1. Entry points and settings (repository root)
 
@@ -43,9 +44,10 @@ conclusion and limits) and `outputs/report/timing.md` (Part B).
 | `config.py` | Every shared setting, in eight labelled sections (folders, stocks and dates, Alpaca, events, features, testing, studies 1-2, study 3). No command-line arguments, by the owner's rule. |
 | `build_data.py` | Builds all data: `test_pull -> download -> events -> finbert -> features -> embed`. `STEPS` at the top. |
 | `run_intraday.py`, `run_overnight.py` | Studies 1 and 2: `train -> compare -> report` (`holdout` already done). `STUDY` and `STEPS` at the top. |
-| `run_news_value.py` | Study 3. `MODE` = `dev` / `holdout` / `final_2026` at the top. |
+| `run_news_value.py` | Earlier study 3 (first headline). `MODE` = `dev` / `holdout` / `final_2026` at the top. |
 | `build_2026.py` | Data for the one-time 2026 test: download, combine, then the same build steps on a copy. |
-| `run_all_news.py` | Study 4. `STEPS` (score, articles, build, run) and `MODE` at the top. |
+| `run_all_news.py` | Builds the relevant-article tables (`STEPS`: score, articles, build) and runs the earlier study 4 (`run`, `MODE`). |
+| `run_studies.py` | **The three main studies.** `MODES` at the top; one spawn process for the non-neural models, one for the MLP; skips a period with `DONE`. |
 | `run_timing.py` | Part B. `STEPS`: edgar, minute_bars, window, analyses, report. Needs `SEC_CONTACT_EMAIL` in `.env`. |
 | `run_tuning.py` | Tuning check: `STEPS` search, report; `MODELS`. Search code `studies/tuning.py`, write-up `report/tuning.py`. Development years only. |
 
@@ -104,18 +106,21 @@ No feature may use a price at or after the clock start.
 |---|---|
 | `train.py` | `STUDIES` (intraday / overnight), `load_rows()`, `fit_best()` (tune on the most recent 15% of training dates, refit on all), `split_plan()`, the walk-forward loop, `run(study)`. |
 | `holdout.py` | One-time 2024-2025 test for studies 1-2. Refuses to run twice (`DONE` marker). |
-| `news_value.py` | **Study 3.** Feature sets context only / price / +content / +emb / +content+emb; targets direction, size, large; `event_embeddings()` (headlines published by P), `squeeze()` (PCA fitted on training years only), `score()`, `ranking()`, `run(mode)`. |
-| `all_news.py` | **Study 4.** `build()`: overnight 9:00 snapshot (targets A = 9:00 -> open, B = close -> open) and intraday bursts with the day so far; `aggregate()` / `mean_embeddings()` over every relevant article; three target versions (minus SPY, minus beta x SPY, raw); `run(mode)`. Also Part B's `build_window()`, `run_window()`, `timing_check()`. |
+| `news_value.py` | Earlier study 3. Feature sets context only / price / +content / +emb / +content+emb; targets direction, size, large; `event_embeddings()` (headlines published by P), `squeeze()` (PCA fitted on training years only), `score()`, `ranking()`, `run(mode)`. |
+| `main.py` | **The three main studies.** `STUDIES`, `MODELS`, `run_group(mode, models)` (one parquet per study and model in `parts/`, resumable), `gather(mode)` (scores all rows, and clean rows for study 1). |
+| `all_news.py` | **Tables for the main studies.** `build()`: overnight 9:00 snapshot (targets A = 9:00 -> open, B = close -> open) and intraday bursts with the day so far; `aggregate()` / `mean_embeddings()` over every relevant article; three target versions (minus SPY, minus beta x SPY, raw); `embed_fold()` (PCA per fold, training rows only); `run_design()`; `run(mode)` (earlier study 4). Also Part B's `build_window()`, `run_window()`, `timing_check()`. |
 | `timing.py` | **Part B.** Tone vs move by window with 1-minute bars, the average minute path, Benzinga's delay (SEC filings, price jumps), continuation after an article. |
 
 ## 7. Report (`src/sentimove/report/`)
 
 | File | What to learn |
 |---|---|
-| `build.py` | Sections 1-8 (study 1) and assembly of `outputs/report/report.md`; style constants. |
+| `main.py` | **Writes `outputs/report/report.md`:** data and preprocessing, the three studies (AUROC, gain, embedding, by-year, earnings and target-version tables), figures `fig_studies_overview.png`, `fig_study{1,2,3}_direction.png`, `fig_articles_per_morning.png`. |
+| `build.py` | The earlier design: sections 1-8 and assembly of `outputs/report/earlier_design.md`; style constants. |
 | `overnight.py` | Section 9 (study 2, development vs holdout). |
 | `news_value.py` | Section 10 (study 3): gain per test period, direction over time, nightly ranking. |
-| `all_news.py` | Section 11 (study 4). |
+| `all_news.py` | Section 11 (earlier study 4). |
+| `tuning.py` | `outputs/tuning/` metrics, comparisons, tuning.md, fig17. |
 | `timing.py` | Part B: writes the separate `outputs/report/timing.md` (figures 15-16) and the short Part B summary in `report.md`. |
 | `explore.py` | Helpers for the owner's exploration notebooks. |
 
@@ -128,14 +133,15 @@ No feature may use a price at or after the clock start.
 - `outputs/` (CSVs in git): `models/`, `holdout/` (study 1); `overnight/`, `holdout_overnight/`
   (study 2); `news_value/`, `news_value_holdout/`, `news_value_2026/` (study 3: `metrics.csv`,
   `comparisons.csv` with `gain_pct`, `p_holm`, `real`; `ranking.csv`); `all_news_dev/`, `_holdout/`,
-  `_final_2026/` (study 4); `timing/` (Part B); `report/` (charts, report.md, timing.md).
+  `_final_2026/` (earlier study 4); `studies_dev/`, `_holdout/`, `_final_2026/` (the three main
+  studies); `tuning/`; `timing/` (Part B); `report/` (charts, report.md, timing.md).
 - Side experiments (LLM scores, He 2023 replication, Qwen3, fine-tuned FinBERT) were removed from the
   code; the README has their results and git commit `2c88e11` has their code.
 
 ## Rules you must keep
 
-- **Never rerun a one-time test.** The 2024-2025 holdout has been used (twice for study 3) and 2026
-  once (`outputs/*/DONE`). Do not tune anything against them.
+- **Never rerun a one-time test.** The 2024-2025 holdout and 2026 have been used (and rerun once for
+  the three main studies) (`outputs/*/DONE`). Do not tune anything against them.
 - **Never look past P.** A new overnight feature may use only articles published and bars closed by P.
 - **Keep PyTorch and LightGBM in separate processes.**
 - **Settings go in `config.py` or at the top of an entry point,** never command-line arguments.

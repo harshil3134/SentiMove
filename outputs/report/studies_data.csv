@@ -1,0 +1,10 @@
+study,test period,rows,articles per row (mean),rows with 2+ articles,median move (%)
+Study 1: intraday,2020–2023,32955,1.06,4%,0.28
+Study 1: intraday,2024–2025,23352,1.04,3%,0.27
+Study 1: intraday,2026,17173,1.07,6%,0.33
+Study 2: overnight forecast,2020–2023,20430,2.22,40%,0.29
+Study 2: overnight forecast,2024–2025,11173,2.25,42%,0.27
+Study 2: overnight forecast,2026,9935,2.61,54%,0.33
+Study 3: overnight explain,2020–2023,20430,2.22,40%,0.51
+Study 3: overnight explain,2024–2025,11173,2.25,42%,0.48
+Study 3: overnight explain,2026,9935,2.61,54%,0.68

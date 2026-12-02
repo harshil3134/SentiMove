@@ -67,3 +67,14 @@ outputs/tuning/*
 !outputs/tuning/*.csv
 !outputs/tuning/*.md
 !outputs/tuning/*.png
+!outputs/studies_dev/
+outputs/studies_dev/*
+!outputs/studies_dev/*.csv
+!outputs/studies_holdout/
+outputs/studies_holdout/*
+!outputs/studies_holdout/*.csv
+!outputs/studies_holdout/DONE
+!outputs/studies_final_2026/
+outputs/studies_final_2026/*
+!outputs/studies_final_2026/*.csv
+!outputs/studies_final_2026/DONE

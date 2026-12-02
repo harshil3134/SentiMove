@@ -7,386 +7,372 @@ next, beyond what prices alone tell us? And when exactly does the price react?
 heavily traded US stocks plus SPY (the market), January 2016 to November 2026; for the timing analysis
 also 1-minute prices and SEC filing times. Every move is measured against the market (stock minus SPY).
 
-**Method.** Every forecast uses only what was known at the moment it is made (prices from bars already
-closed, articles already published). Models are trained only on earlier years: walk-forward test years
-2020–2023, then a 2024–2025 holdout and a 2026 test on data downloaded after the
-design was frozen. A gain counts as real only if it survives a day-block bootstrap with Holm correction.
+**Design.** Every study reads **every relevant article known at the moment of prediction**: articles about
+the company (relevance filter), each scored for sentiment and turned into a FinBERT embedding, then
+combined (counts, weighted average tones, extremes, headline types, the average embedding). Nothing
+published after the prediction time is used.
+
+**Method.** Five models (ridge, elastic net, LightGBM, random forest, MLP), each trained with prices only
+and with prices plus the news. Models are trained only on earlier years: walk-forward test years
+2020–2023, then the 2024–2025 holdout and the 2026 test. A gain counts as real only if it survives a day-block
+bootstrap with Holm correction.
 
 **This report has two parts.**
-- **Part A, prediction studies (this file):** study 1, the 60 minutes after news (sections 1–8);
-  study 2, overnight news (section 9); study 3, a strong price model plus FinBERT embeddings (section 10);
-  study 4, every relevant article (section 11).
+- **Part A, prediction studies (this file):** study 1, intraday (the 60 minutes after a news burst);
+  study 2, overnight forecast (9:00 → open); study 3, overnight explain (close → open).
 - **Part B, timing analysis ([`timing.md`](timing.md)):** when prices react around an article, minute by
   minute. It looks at prices on both sides of each article, so it explains rather than predicts.
+- Also: [`earlier_design.md`](earlier_design.md), the first version of the studies, which read only one
+  headline per event, and [`../tuning/tuning.md`](../tuning/tuning.md), the hyperparameter tuning check.
+
+![](fig_studies_overview.png)
 
 ## Key findings
 
-1. **Overnight, news has a large and measurable effect.** When the model reads every relevant article
-   published since the close, news accounts for much of the close-to-open move: direction AUROC rises
-   from 0.53 (prices alone) to 0.63 in 2020–2023 and to 0.60 in 2024–2025, large-move prediction improves
-   by 7.1–8.4% and size by 5.6–7.8% (study 4, LightGBM). This holds without articles that report the move itself.
-2. **Most of it is priced in before the open.** By 9:00 am pre-market trading has absorbed about half of
-   the overnight move, so a forecast made at 9:00 gains little from the news, and a nightly long/short
-   portfolio earns about nothing after costs in 2024–2026.
-3. **During trading hours, news does not predict direction** (AUROC about 0.50 in every study); it helps a
-   little with the size of the move. The reason is timing (Part B): 80–84% of the move around an article
-   happens before Benzinga publishes it.
-4. **Reading the right articles matters.** Earlier designs read only the first headline after the close
-   (often not about the company) and understated the news effect (study 3: direction AUROC 0.55 → 0.58).
-5. **Daily price features** (momentum, RSI, moving averages, earnings timing) help more than news content
-   for predicting the size of moves (4–12%).
+1. **Overnight, news explains a large part of the move (study 3).** Reading every relevant article
+   published since the close, LightGBM's direction AUROC for the close-to-open move rises from
+   0.53 → 0.63 in 2020–2023 and 0.54 → 0.60 in 2024–2025; large-move
+   forecasts improve by +7.1% and +8.4%, size by
+   +5.6% and +7.8%. Every model agrees.
+2. **Most of it is priced in by 9:00 am (study 2).** A forecast made at 9:00 from the same news gains much
+   less: direction AUROC 0.57 → 0.59 (2020–2023) and 0.58 → 0.58 (2024–2025).
+3. **During trading hours, news does not predict direction (study 1):** AUROC 0.50 → 0.51
+   (2020–2023). It helps a little with the size of the move. The reason is timing (Part B): 80–84% of the move
+   around an article happens before Benzinga publishes it.
+4. **Reading every article matters.** The earlier design read one headline per event and found a direction
+   AUROC of 0.58 overnight; reading every relevant article gives 0.63
+   ([`earlier_design.md`](earlier_design.md)).
+5. **2026 is weaker in every study**, after a change in Benzinga's feed (39% of 2026 articles are stamped
+   at exactly :01 or :31 past the hour, against 6% in 2025).
+6. **Tuning does not change the picture:** an Optuna search for every model moves direction AUROC by at
+   most about 0.005 ([`tuning.md`](../tuning/tuning.md)).
 
-## Part A, study 1: the 60 minutes after news
+## Data and preprocessing
 
-Scores in sections 1–8 are for 71,033 news events in the test years 2020–2023.
-- **Direction:** the best AUROC of any model is 0.512 (0.500 is a coin flip). No model beats the coin flip in the significance test.
-- **Size of the move:** the best model (LightGBM, all features) has an average error of 0.3835 percentage points against 0.4076 for the baseline, 5.9% lower.
-- Feature groups: *context* = timing, earlier news and price before the article; *content* = what the article says (sentiment, FinBERT, headline type); *reaction* = price move between the article and the clock start.
+- **Articles.** 501,266 (stock, article) pairs from 349,251 Benzinga articles. A pair is *relevant* if the
+  headline or summary names the company or only this stock is tagged, and it is not a round-up (more than
+  5 stocks tagged, or "stocks moving in pre-market"-style headlines) or filler: 246,448 relevant pairs.
+  Articles tagging one stock weigh 1, those tagging 2–5 stocks 0.5. About 3.5% report a move already
+  made ("shares slide"); study 3 is also run without them.
+- **Scores per article.** VADER compound score; Loughran–McDonald tone (positive − negative words) /
+  (positive + negative + 1) and uncertainty words; FinBERT tone (P(positive) − P(negative)) and P(neutral);
+  headline types (earnings, guidance, analyst, merger, legal, product, options, reactive, says up / down);
+  whether it has a summary, tags a single stock, comes from the news desk. FinBERT embedding: the mean of
+  the last hidden layer over the headline's tokens (768 numbers, at most 64 tokens).
+- **One row per prediction.** Overnight (studies 2–3): one row per stock and trading morning with relevant
+  news after the previous close and by 9:00 am. Intraday (study 1): one row per 5-minute clock start during
+  trading hours with relevant news, with two blocks: this burst and the whole day so far. Per block: number
+  of articles, weighted number, single-stock and reactive counts, articles in the last hour, hours since
+  the first article, weighted average of each score, lowest and highest FinBERT and VADER tone, and whether
+  any article has each headline type; plus the weighted average embedding, squeezed to 32 numbers by a PCA
+  fitted on training years only.
+- **Prices.** Stock and SPY return over the 5, 30 and 60 minutes before the prediction, the move since the
+  open and since the previous close, 20-day volatility of daily returns, volume in the last 30 minutes
+  against the usual pace; overnight also daily momentum (5, 20, 60 days), RSI, distance from the 20- and
+  50-day averages and the 52-week high, the usual gap, earnings timing, and the stock's usual reaction to
+  news. Calendar: weekday, days the market was closed, half days, minutes since the open, the stock's beta.
+- **Targets.** Study 1: the stock's move over the 60 minutes after the clock start minus SPY's. Study 2:
+  the move from the last price known at 9:00 to the open, minus SPY's from the time of that price. Study 3:
+  previous close to the open, minus SPY's. Direction = above zero; size = absolute value; large move = above
+  the 90th percentile of training-period sizes. Checks: minus beta × SPY (beta from the previous 250 days)
+  and the raw move.
+- **Gaps and scale.** Linear models and the MLP fill gaps with the training median, standardise every
+  input and cap it at ±5 standard deviations; size models learn log(1 + size). LightGBM handles gaps itself.
 
-## 1. Size of the move
-
-![](fig1_size_error_removed.png)
-
-Average error in percentage points (lower is better; baseline 0.4076):
-
-| model | context | + content | + reaction | all three |
-|---|---|---|---|---|
-| ridge | 0.3968 | 0.3959 | 0.3952 | 0.3944 |
-| elastic_net | 0.3978 | 0.3959 | 0.3952 | 0.3944 |
-| lightgbm | 0.3874 | 0.3854 | 0.3845 | 0.3835 |
-| random_forest | 0.3918 | 0.3922 | 0.3889 | 0.3895 |
-| mlp | 0.3883 | 0.3896 | 0.3848 | 0.3869 |
-| gru | 0.388 | 0.3905 | 0.385 | 0.3912 |
-
-## 2. Direction
-
-![](fig2_direction_auroc.png)
-
-AUROC (0.50 = coin flip):
-
-| model | context | + content | + reaction | all three |
-|---|---|---|---|---|
-| ridge | 0.5026 | 0.5044 | 0.5039 | 0.505 |
-| elastic_net | 0.5027 | 0.5044 | 0.504 | 0.505 |
-| lightgbm | 0.5082 | 0.5075 | 0.5097 | 0.5115 |
-| random_forest | 0.5073 | 0.509 | 0.5085 | 0.5099 |
-| mlp | 0.5051 | 0.5048 | 0.5102 | 0.5077 |
-| gru | 0.5072 | 0.5068 | 0.5099 | 0.508 |
-
-## 3. What each feature group adds
-
-![](fig3_what_each_group_adds.png)
-
-Share of error removed, in %. "(real)" = still significant after correcting for 24 comparisons per target
-(day-block bootstrap, 2,000 resamples, Holm correction).
-
-Size:
-
-| model | content, given context | content, given context and reaction | reaction, given context | vs baseline |
-|---|---|---|---|---|
-| ridge | 0.28 (real) | 0.24 (real) | 0.4 (real) | 2.86 (real) |
-| elastic_net | 0.49 (real) | 0.22 (real) | 0.64 (real) | 2.82 (real) |
-| lightgbm | 0.56 (real) | 0.27 (real) | 0.77 (real) | 5.52 (real) |
-| random_forest | -0.05 | -0.11 | 0.77 (real) | 4.17 (real) |
-| mlp | -0.18 | -0.48 | 0.96 (real) | 4.76 (real) |
-| gru | -0.38 | -1.29 | 0.79 (real) | 3.92 (real) |
-
-Direction:
-
-| model | content, given context | content, given context and reaction | reaction, given context | vs baseline |
-|---|---|---|---|---|
-| ridge | -0.04 | -0.04 | -0.0 | -0.06 |
-| elastic_net | -0.04 | -0.04 | -0.0 | -0.06 |
-| lightgbm | -0.02 | -0.0 | 0.01 | -0.01 |
-| random_forest | 0.0 | 0.0 | 0.0 | -0.01 |
-| mlp | -0.03 | -0.01 | -0.01 | -0.02 |
-| gru | -0.1 | -0.07 | -0.03 | -0.1 |
-
-## 4. Do stocks move more after news than at quiet times?
-
-![](fig4_news_vs_quiet.png)
-
-## 5. After the clock starts, does the stock follow the tone of the news?
-
-![](fig5_path_by_tone.png)
-
-Lines are averages over many events; the number of events is in each legend. Note the scale: the gaps between the
-lines are a few hundredths of one percent, far smaller than a typical single move (0.2–0.6%), which is why no model
-can call the direction of an individual event.
-
-## 6. Spike and fade
-
-![](fig6_path_by_first_reaction.png)
-
-Peak = the largest move reached between the clock start and the close. Fade = how much of that peak was given back
-by the close. Share given back = fade ÷ peak (median).
-
-| session | kind | events | median_peak | median_fade | share_given_back | median_close |
-|---|---|---|---|---|---|---|
-| after the close | news | 18,488 | 1.692 | 0.647 | 0.405 | 0.934 |
-| after the close | quiet time | 12,024 | 1.395 | 0.558 | 0.417 | 0.763 |
-| before the open | news | 30,256 | 1.64 | 0.638 | 0.401 | 0.908 |
-| before the open | quiet time | 25,456 | 1.437 | 0.577 | 0.413 | 0.783 |
-| during trading | news | 75,165 | 0.845 | 0.31 | 0.4 | 0.451 |
-| during trading | quiet time | 71,743 | 0.753 | 0.28 | 0.4 | 0.4 |
-
-By headline type (news events only; each event is filed under its strongest type):
-
-| headline type | events | median_peak | median_fade | share_given_back | median_close |
+| study | test period | rows | articles per row (mean) | rows with 2+ articles | median move (%) |
 |---|---|---|---|---|---|
-| analyst | 18,362 | 1.522 | 0.579 | 0.396 | 0.827 |
-| earnings | 12,044 | 1.442 | 0.51 | 0.4 | 0.757 |
-| says_down | 2,210 | 1.316 | 0.448 | 0.388 | 0.669 |
-| says_up | 3,105 | 1.272 | 0.446 | 0.408 | 0.647 |
-| guidance | 969 | 1.143 | 0.404 | 0.385 | 0.631 |
-| reactive | 4,082 | 1.14 | 0.431 | 0.413 | 0.593 |
-| merger | 6,769 | 1.134 | 0.418 | 0.4 | 0.59 |
-| legal | 3,560 | 1.12 | 0.41 | 0.4 | 0.591 |
-| product | 6,903 | 1.094 | 0.416 | 0.407 | 0.574 |
-| other | 62,008 | 1.001 | 0.364 | 0.4 | 0.527 |
-| options | 3,897 | 0.806 | 0.314 | 0.414 | 0.428 |
+| Study 1: intraday | 2020–2023 | 32,955 | 1.06 | 4% | 0.28 |
+| Study 1: intraday | 2024–2025 | 23,352 | 1.04 | 3% | 0.27 |
+| Study 1: intraday | 2026 | 17,173 | 1.07 | 6% | 0.33 |
+| Study 2: overnight forecast | 2020–2023 | 20,430 | 2.22 | 40% | 0.29 |
+| Study 2: overnight forecast | 2024–2025 | 11,173 | 2.25 | 42% | 0.27 |
+| Study 2: overnight forecast | 2026 | 9,935 | 2.61 | 54% | 0.33 |
+| Study 3: overnight explain | 2020–2023 | 20,430 | 2.22 | 40% | 0.51 |
+| Study 3: overnight explain | 2024–2025 | 11,173 | 2.25 | 42% | 0.48 |
+| Study 3: overnight explain | 2026 | 9,935 | 2.61 | 54% | 0.68 |
 
-## 7. Where the best model works (LightGBM, all features)
+![](fig_articles_per_morning.png)
 
-By session:
+The earlier design read only the first of these articles; here every one is read.
 
-| session | events | size_error | baseline_error | error_removed_% | direction_auroc |
-|---|---|---|---|---|---|
-| after the close | 11,310 | 0.5666 | 0.6015 | 5.8 | 0.516 |
-| before the open | 17,184 | 0.5643 | 0.5914 | 4.6 | 0.504 |
-| during trading | 42,539 | 0.2463 | 0.2625 | 6.2 | 0.511 |
+## Study 1: intraday
 
-By year:
+Each burst of relevant news during trading hours (articles with the same 5-minute clock start),
+with every relevant article on the stock earlier that day, predicts the move over the next 60 minutes.
+On "clean" rows (no further news on the stock within the hour) direction AUROC, same order:
 
-| year | events | size_error | baseline_error | error_removed_% | direction_auroc |
-|---|---|---|---|---|---|
-| 2020 | 13,374 | 0.4871 | 0.5401 | 9.8 | 0.51 |
-| 2021 | 18,094 | 0.3211 | 0.3368 | 4.7 | 0.522 |
-| 2022 | 18,662 | 0.4069 | 0.4174 | 2.5 | 0.507 |
-| 2023 | 20,903 | 0.3188 | 0.3361 | 5.2 | 0.508 |
+| model | 2020–2023 | 2024–2025 | 2026 |
+|---|---|---|---|
+| ridge | 0.499 → 0.498 → 0.498 | 0.500 → 0.506 → 0.505 | 0.491 → 0.499 → 0.499 |
+| elastic net | 0.499 → 0.498 → 0.498 | 0.501 → 0.505 → 0.505 | 0.491 → 0.499 → 0.499 |
+| LightGBM | 0.501 → 0.500 → 0.503 | 0.499 → 0.502 → 0.500 | 0.503 → 0.507 → 0.509 |
+| random forest | 0.504 → 0.507 → 0.498 | 0.497 → 0.507 → 0.499 | 0.499 → 0.500 → 0.503 |
+| MLP | 0.502 → 0.499 → 0.499 | 0.506 → 0.508 → 0.510 | 0.488 → 0.491 → 0.504 |
 
-By headline type (an event can have several types):
+![](fig_study1_direction.png)
 
-| headline type | events | size_error | baseline_error | error_removed_% | direction_auroc |
-|---|---|---|---|---|---|
-| guidance | 2,091 | 0.7328 | 0.8169 | 10.3 | 0.534 |
-| options | 3,498 | 0.2393 | 0.2651 | 9.8 | 0.516 |
-| earnings | 6,712 | 0.5613 | 0.6198 | 9.4 | 0.52 |
-| reactive | 4,485 | 0.4757 | 0.5143 | 7.5 | 0.504 |
-| says_down | 7,478 | 0.584 | 0.6308 | 7.4 | 0.501 |
-| says_up | 10,959 | 0.5525 | 0.5959 | 7.3 | 0.514 |
-| merger | 4,208 | 0.4516 | 0.4802 | 6.0 | 0.505 |
-| analyst | 13,193 | 0.5239 | 0.555 | 5.6 | 0.517 |
-| product | 5,487 | 0.3986 | 0.4157 | 4.1 | 0.506 |
-| legal | 2,935 | 0.4076 | 0.4232 | 3.7 | 0.499 |
+**Direction AUROC** (0.50 = coin flip), prices only → + news scores → + headline embeddings:
 
-## 8. What the model uses
+| model | 2020–2023 | 2024–2025 | 2026 |
+|---|---|---|---|
+| ridge | 0.500 → 0.502 → 0.499 | 0.498 → 0.505 → 0.505 | 0.492 → 0.497 → 0.497 |
+| elastic net | 0.500 → 0.501 → 0.498 | 0.498 → 0.506 → 0.505 | 0.492 → 0.497 → 0.497 |
+| LightGBM | 0.503 → 0.504 → 0.507 | 0.497 → 0.501 → 0.502 | 0.502 → 0.501 → 0.507 |
+| random forest | 0.505 → 0.508 → 0.500 | 0.495 → 0.507 → 0.502 | 0.498 → 0.495 → 0.500 |
+| MLP | 0.504 → 0.501 → 0.502 | 0.502 → 0.509 → 0.512 | 0.489 → 0.490 → 0.500 |
 
-![](fig7_feature_importance.png)
+**Large-move AUROC** (top 10% of training-period moves), same order:
 
-## 9. Second study: overnight news, publication to the next open
+| model | 2020–2023 | 2024–2025 | 2026 |
+|---|---|---|---|
+| ridge | 0.793 → 0.791 → 0.805 | 0.766 → 0.784 → 0.788 | 0.757 → 0.754 → 0.759 |
+| elastic net | 0.795 → 0.799 → 0.806 | 0.766 → 0.784 → 0.789 | 0.762 → 0.761 → 0.765 |
+| LightGBM | 0.825 → 0.827 → 0.828 | 0.816 → 0.821 → 0.822 | 0.819 → 0.820 → 0.819 |
+| random forest | 0.822 → 0.821 → 0.820 | 0.816 → 0.819 → 0.819 | 0.818 → 0.810 → 0.808 |
+| MLP | 0.820 → 0.813 → 0.811 | 0.813 → 0.811 → 0.808 | 0.804 → 0.797 → 0.785 |
 
-For news published outside trading hours (before the open, after the close, weekends), predict the stock's move
-from its last price at publication to the next open, minus the market's move over the same window. Features stop
-at publication: context, plus the content of only the articles already published by then (`p_` columns). There is
-no reaction group, because nothing can trade on the open before it happens.
-Events: 28,494 in the development test years 2020–2023, and 16,000 in the holdout
-(2024–2025), which was run once after the design was fixed.
+**Size of the move**, mean absolute error in percentage points (lower is better), same order:
 
-**In short:** what the news says helps predict **how big** the move to the open is, in development and in the holdout.
-It does **not** reliably help with **which way**: the extra direction skill from news content seen in development
-did not hold up in the holdout. The models still beat the coin flip on direction, mostly using price context.
+| model | 2020–2023 | 2024–2025 | 2026 |
+|---|---|---|---|
+| ridge | 0.301 → 0.302 → 0.299 | 0.279 → 0.278 → 0.277 | 0.336 → 0.336 → 0.335 |
+| elastic net | 0.301 → 0.300 → 0.298 | 0.279 → 0.278 → 0.277 | 0.337 → 0.336 → 0.334 |
+| LightGBM | 0.292 → 0.292 → 0.290 | 0.271 → 0.270 → 0.269 | 0.320 → 0.320 → 0.320 |
+| random forest | 0.294 → 0.297 → 0.298 | 0.271 → 0.272 → 0.272 | 0.323 → 0.328 → 0.330 |
+| MLP | 0.290 → 0.295 → 0.292 | 0.270 → 0.271 → 0.270 | 0.325 → 0.327 → 0.326 |
 
-### Direction
-
-![](fig8_overnight_direction.png)
-
-| model | AUROC dev, context only | AUROC dev, + news content | AUROC holdout, context only | AUROC holdout, + news content |
-|---|---|---|---|---|
-| ridge | 0.5251 | 0.5584 | 0.516 | 0.5313 |
-| elastic_net | 0.525 | 0.5619 | 0.5162 | 0.5317 |
-| lightgbm | 0.5505 | 0.5774 | 0.552 | 0.5593 |
-| random_forest | 0.5524 | 0.5766 | 0.5506 | 0.552 |
-| mlp | 0.5433 | 0.5633 | 0.5492 | 0.5469 |
-| gru | 0.5564 | 0.5749 | 0.5544 | 0.5541 |
-
-How often the stock beat the market by the open, sorted by LightGBM's forecast (with news content):
-
-| period | events | beat market, most bearish 10% | beat market, all events | beat market, most bullish 10% |
-|---|---|---|---|---|
-| development | 28,494 | 0.366 | 0.504 | 0.62 |
-| holdout | 16,000 | 0.373 | 0.489 | 0.584 |
-
-### Size of the move
-
-![](fig9_overnight_size.png)
-
-Average error in percentage points (baseline: 0.5590 in development, 0.5727 in the holdout).
-LightGBM with news content: 0.5197 and 0.5286, i.e. 7.0% and
-7.7% below the baseline.
-
-| model | error dev, context only | error dev, + news content | error holdout, context only | error holdout, + news content |
-|---|---|---|---|---|
-| ridge | 0.5639 | 0.5586 | 0.5855 | 0.5651 |
-| elastic_net | 0.5645 | 0.5473 | 0.5859 | 0.5654 |
-| lightgbm | 0.5389 | 0.5197 | 0.5511 | 0.5286 |
-| random_forest | 0.5476 | 0.5353 | 0.5622 | 0.5456 |
-| mlp | 0.5453 | 0.5284 | 0.5637 | 0.5345 |
-| gru | 0.5369 | 0.528 | 0.5503 | 0.5354 |
-
-### What news content adds, given context
-
-Share of error removed, in % (log loss for direction, average error for size). "(real)" = significant after the
-Holm correction (day-block bootstrap, 2,000 resamples).
-
-| model | direction dev | direction holdout | size dev | size holdout |
-|---|---|---|---|---|
-| ridge | -0.07 | -0.02 | 1.2 (real) | 3.49 (real) |
-| elastic_net | 0.65 (real) | -0.06 | 3.07 (real) | 3.49 (real) |
-| lightgbm | 0.7 (real) | 0.09 | 3.67 (real) | 4.09 (real) |
-| random_forest | 0.7 (real) | 0.0 | 2.34 (real) | 2.96 (real) |
-| mlp | 0.35 | -0.1 | 3.16 (real) | 5.18 (real) |
-| gru | 0.28 | -0.1 | 1.73 (real) | 2.7 (real) |
-
-### Holdout by session (LightGBM)
-
-| session | AUROC, context only | AUROC, + news content | events | size error | baseline error |
-|---|---|---|---|---|---|
-| after the close | 0.536 | 0.53 | 7,621 | 0.6252 | 0.6842 |
-| before the open | 0.565 | 0.582 | 8,379 | 0.4415 | 0.4721 |
-
-### What the model uses
-
-![](fig10_overnight_feature_importance.png)
-
-For size, whether an earnings article is already out (`p_is_earnings`) is the single strongest input: earnings
-news is followed by much bigger moves to the open (development median 1.08% after the close and 0.77% before the
-open, against 0.36% and 0.32% for other news). For direction, price context dominates
-(`since_prev_close`: the move between the close and publication tends to partly reverse by the open).
-
-### Two traps found and fixed during development
-
-1. **Later headlines leaked in.** All articles between a close and the next open share one clock start, so they were
-   merged into one event; 40% of overnight events contained articles published after the prediction time (median 6.4
-   hours later). The first run gave an AUROC of 0.63. Fix: the `p_` content features use only articles already out.
-2. **Stale prices looked like a signal.** A stock with no after-hours trade keeps its 16:00 price while the market
-   moves; at the open it catches up, which looked predictable (context-only AUROC 0.60). Fix: the market's move is
-   measured from the stock's last trade, not from publication. Context-only AUROC fell to 0.55.
-
-### Limits of this study
-
-- The remaining context skill comes mostly from a reversal of the move before the article, likely thin
-  after-hours and pre-market prices snapping back.
-- The move happens largely in thin after-hours and pre-market trading with wide spreads: this shows the news is
-  informative about the opening price, not that it could be traded profitably.
-- The development direction gain from content (0.6–0.7% of log loss, three models) was most likely too optimistic,
-  which is what the holdout is for.
-
-
-## 10. Third study: what the news adds beyond prices
-
-The overnight question of section 9, asked against a stronger price model (study 2's context plus daily
-market features: momentum, RSI, moving averages, range, 52-week high, usual gap, earnings timing) and with
-FinBERT embeddings of the headlines published by P. Ridge and LightGBM; each test period is predicted by
-models trained only on earlier years. Test events: 2020–2023: 28,494, 2024–2025: 16,000, 2026: 11,556. The 2026 test was run once, on data downloaded
-after the design was frozen.
-
-![](fig11_news_value_gain_by_period.png)
-
-Error removed by adding the news (word scores + embeddings) to the price model, in % of the price model's
-error ("real" = significant after the day-block bootstrap and Holm correction):
+**Error removed by adding the news** (scores + embeddings) to the price model, in % of the price model's
+error (log loss for direction and large moves, absolute error for size; ✓ = real after the day-block
+bootstrap and Holm correction):
 
 | task | model | 2020–2023 | 2024–2025 | 2026 |
 |---|---|---|---|---|
-| size | ridge | 2.0% (real) | 3.9% (real) | 2.6% (real) |
-| size | lightgbm | 1.6% (real) | 1.3% (real) | 1.7% (real) |
-| large | ridge | 3.0% (real) | 4.5% (real) | 2.3% (real) |
-| large | lightgbm | 0.8% | 0.6% | 1.1% (real) |
-| direction | ridge | 0.6% (real) | -0.1% | -0.5% (worse, real) |
-| direction | lightgbm | 0.8% (real) | 0.2% | -0.5% (worse, real) |
+| direction | ridge | -0.2% | -0.1% | -0.1% |
+| direction | elastic net | -0.2% | -0.1% | -0.1% |
+| direction | LightGBM | +0.1% | +0.1% | +0.0% |
+| direction | random forest | +0.0% | +0.1% | -0.0% |
+| direction | MLP | +0.0% | +0.1% | +0.0% |
+| large move | ridge | +2.8% ✓ | +2.7% ✓ | +0.8% |
+| large move | elastic net | +2.4% ✓ | +2.8% ✓ | +0.8% |
+| large move | LightGBM | +0.6% ✓ | +1.1% ✓ | -0.4% |
+| large move | random forest | -2.8% | -1.3% | -4.4% |
+| large move | MLP | -1.6% | -1.1% | -4.7% |
+| size | ridge | +0.7% ✓ | +0.8% ✓ | +0.3% |
+| size | elastic net | +1.1% ✓ | +0.9% ✓ | +1.0% ✓ |
+| size | LightGBM | +0.6% ✓ | +0.7% ✓ | +0.1% |
+| size | random forest | -1.1% | -0.6% | -2.1% |
+| size | MLP | -0.8% | +0.3% | -0.4% |
 
-![](fig12_news_value_direction_by_period.png)
+**What the embeddings add over the news scores alone:**
 
-![](fig13_news_value_ranking.png)
+| model | direction, 2020–2023 | direction, 2024–2025 | direction, 2026 | large move, 2020–2023 | large move, 2024–2025 | large move, 2026 |
+|---|---|---|---|---|---|---|
+| ridge | -0.1% | -0.0% | -0.0% | +2.4% ✓ | +0.9% ✓ | +1.3% ✓ |
+| elastic net | -0.1% | -0.0% | -0.0% | +1.7% ✓ | +0.9% ✓ | +1.3% ✓ |
+| LightGBM | +0.0% | +0.1% | +0.0% | +0.2% | +0.2% | -0.4% |
+| random forest | -0.0% | -0.0% | -0.0% | -1.0% | -0.7% | -1.3% |
+| MLP | -0.0% | +0.0% | +0.0% | -0.5% | -0.7% | -2.1% |
 
-The nightly long/short buys the top 20% of each night's events by predicted chance of going up and sells
-the bottom 20%, measured on the move to the next open (nights with at least 10 events).
-After-hours spreads are wider than the cost assumed, so even the profits before 2026 are optimistic.
+**LightGBM by test year:**
 
+| test | events | price | price + all news |
+|---|---|---|---|
+| 2020 | 6,190 | 0.496 | 0.499 |
+| 2021 | 9,244 | 0.505 | 0.509 |
+| 2022 | 8,460 | 0.510 | 0.518 |
+| 2023 | 9,061 | 0.498 | 0.498 |
+| 2024–2025 | 23,352 | 0.497 | 0.502 |
+| 2026 | 17,173 | 0.502 | 0.507 |
 
-## 11. Fourth study: every relevant article (the all-news design)
+**With and without an earnings article earlier that day** (LightGBM, 2020–2023):
 
-A hand check of the data showed that studies 2 and 3 read only the first headline after the close (99.5%
-of overnight events), often one not about the company, while the target held the reaction to every later
-headline. Study 4 reads every relevant article known at the moment of prediction, after a relevance
-filter (company named or only this stock tagged; filler, round-ups and other companies' news removed).
-
-- **Explain:** all news since the close; the move from the close to the open. It measures how much of the
-  overnight move the news accounts for. It is not a forecast.
-- **Forecast:** the same news, plus prices up to 9:00; the move from 9:00 to the open. An honest forecast.
-- **Intraday:** each news burst during trading, plus the day's earlier news; the next 60 minutes.
-
-LightGBM, trained only on earlier years. The 2024–2025 and 2026 runs repeat periods that studies 1–3 had
-already used.
-
-![](fig14_all_news_direction.png)
-
-Direction AUROC, price model → price + all news:
-
-| design | target | 2020–2023 | 2024–2025 | 2026 |
+| news | events | median move (%) | direction AUROC, price → all news | size error, price → all news |
 |---|---|---|---|---|
-| Explain: close → open | minus SPY | 0.527 → 0.629 | 0.537 → 0.603 | 0.534 → 0.547 |
-| Explain: close → open | minus beta × SPY | 0.532 → 0.633 | 0.540 → 0.612 | 0.538 → 0.556 |
-| Explain: close → open | raw move | 0.528 → 0.612 | 0.520 → 0.595 | 0.536 → 0.555 |
-| Forecast: 9:00 → open | minus SPY | 0.575 → 0.588 | 0.576 → 0.580 | 0.538 → 0.537 |
-| Forecast: 9:00 → open | minus beta × SPY | 0.571 → 0.580 | 0.576 → 0.583 | 0.537 → 0.537 |
-| Forecast: 9:00 → open | raw move | 0.599 → 0.606 | 0.590 → 0.586 | 0.550 → 0.543 |
-| Intraday: next 60 min | minus SPY | 0.503 → 0.507 | 0.497 → 0.502 | 0.502 → 0.507 |
-| Intraday: next 60 min | minus beta × SPY | 0.503 → 0.505 | 0.504 → 0.508 | 0.497 → 0.507 |
-| Intraday: next 60 min | raw move | 0.511 → 0.508 | 0.503 → 0.509 | 0.503 → 0.500 |
-| explain (no reaction articles) | minus SPY | 0.528 → 0.626 | 0.540 → 0.597 | 0.535 → 0.546 |
+| with an earnings article | 6,908 | 0.36 | 0.496 → 0.506 | 0.367 → 0.366 |
+| without | 26,047 | 0.27 | 0.505 → 0.507 | 0.272 → 0.270 |
 
-Large-move AUROC, price model → price + all news:
+News does not predict the direction of the next hour, in any model or period. Its gains on large-move and
+size forecasts are small (gains table above).
 
-| design | target | 2020–2023 | 2024–2025 | 2026 |
+## Study 2: overnight forecast
+
+All relevant news since the previous close, read at 9:00 am with prices up to 9:00, predicts the move from 9:00
+to the open. This is the honest overnight forecast: everything it uses is known at 9:00.
+
+![](fig_study2_direction.png)
+
+**Direction AUROC** (0.50 = coin flip), prices only → + news scores → + headline embeddings:
+
+| model | 2020–2023 | 2024–2025 | 2026 |
+|---|---|---|---|
+| ridge | 0.543 → 0.552 → 0.551 | 0.546 → 0.545 → 0.544 | 0.533 → 0.535 → 0.535 |
+| elastic net | 0.542 → 0.544 → 0.543 | 0.546 → 0.545 → 0.544 | 0.534 → 0.535 → 0.535 |
+| LightGBM | 0.575 → 0.588 → 0.588 | 0.576 → 0.580 → 0.580 | 0.538 → 0.540 → 0.537 |
+| random forest | 0.574 → 0.584 → 0.579 | 0.580 → 0.576 → 0.577 | 0.536 → 0.533 → 0.530 |
+| MLP | 0.574 → 0.574 → 0.565 | 0.575 → 0.576 → 0.567 | 0.544 → 0.544 → 0.544 |
+
+**Large-move AUROC** (top 10% of training-period moves), same order:
+
+| model | 2020–2023 | 2024–2025 | 2026 |
+|---|---|---|---|
+| ridge | 0.774 → 0.774 → 0.777 | 0.804 → 0.811 → 0.816 | 0.741 → 0.743 → 0.752 |
+| elastic net | 0.773 → 0.773 → 0.779 | 0.804 → 0.810 → 0.816 | 0.741 → 0.744 → 0.753 |
+| LightGBM | 0.809 → 0.810 → 0.806 | 0.851 → 0.850 → 0.850 | 0.777 → 0.778 → 0.782 |
+| random forest | 0.801 → 0.799 → 0.800 | 0.849 → 0.849 → 0.849 | 0.776 → 0.776 → 0.777 |
+| MLP | 0.804 → 0.795 → 0.791 | 0.841 → 0.832 → 0.834 | 0.759 → 0.763 → 0.758 |
+
+**Size of the move**, mean absolute error in percentage points (lower is better), same order:
+
+| model | 2020–2023 | 2024–2025 | 2026 |
+|---|---|---|---|
+| ridge | 0.286 → 0.287 → 0.285 | 0.262 → 0.260 → 0.258 | 0.288 → 0.286 → 0.285 |
+| elastic net | 0.286 → 0.286 → 0.285 | 0.261 → 0.260 → 0.258 | 0.287 → 0.286 → 0.284 |
+| LightGBM | 0.280 → 0.280 → 0.280 | 0.252 → 0.251 → 0.250 | 0.280 → 0.280 → 0.279 |
+| random forest | 0.285 → 0.285 → 0.285 | 0.255 → 0.255 → 0.255 | 0.281 → 0.281 → 0.282 |
+| MLP | 0.281 → 0.282 → 0.282 | 0.254 → 0.253 → 0.253 | 0.283 → 0.283 → 0.281 |
+
+**Error removed by adding the news** (scores + embeddings) to the price model, in % of the price model's
+error (log loss for direction and large moves, absolute error for size; ✓ = real after the day-block
+bootstrap and Holm correction):
+
+| task | model | 2020–2023 | 2024–2025 | 2026 |
 |---|---|---|---|---|
-| Explain: close → open | minus SPY | 0.815 → 0.848 | 0.828 → 0.865 | 0.795 → 0.801 |
-| Explain: close → open | minus beta × SPY | 0.815 → 0.857 | 0.832 → 0.875 | 0.804 → 0.819 |
-| Explain: close → open | raw move | 0.824 → 0.840 | 0.835 → 0.875 | 0.842 → 0.854 |
-| Forecast: 9:00 → open | minus SPY | 0.809 → 0.806 | 0.851 → 0.850 | 0.777 → 0.782 |
-| Forecast: 9:00 → open | minus beta × SPY | 0.803 → 0.802 | 0.847 → 0.848 | 0.782 → 0.790 |
-| Forecast: 9:00 → open | raw move | 0.809 → 0.812 | 0.849 → 0.843 | 0.786 → 0.792 |
-| Intraday: next 60 min | minus SPY | 0.825 → 0.828 | 0.816 → 0.822 | 0.819 → 0.819 |
-| Intraday: next 60 min | minus beta × SPY | 0.820 → 0.825 | 0.817 → 0.824 | 0.821 → 0.823 |
-| Intraday: next 60 min | raw move | 0.815 → 0.813 | 0.819 → 0.821 | 0.823 → 0.823 |
+| direction | ridge | +0.1% | +0.0% | -0.2% |
+| direction | elastic net | -2.1% | -0.0% | -0.3% |
+| direction | LightGBM | +0.5% ✓ | +0.1% | -0.2% |
+| direction | random forest | +0.0% | -0.2% | -0.0% |
+| direction | MLP | -0.8% | -0.4% | +0.2% |
+| large move | ridge | +1.8% ✓ | +2.6% ✓ | +1.2% ✓ |
+| large move | elastic net | +2.0% ✓ | +2.5% ✓ | +1.2% ✓ |
+| large move | LightGBM | -0.1% | +0.1% | +0.7% |
+| large move | random forest | -1.0% | -0.6% | -0.7% |
+| large move | MLP | -2.0% | -0.9% | +0.4% |
+| size | ridge | +0.4% ✓ | +1.4% ✓ | +1.2% ✓ |
+| size | elastic net | +0.5% ✓ | +1.3% ✓ | +1.0% ✓ |
+| size | LightGBM | +0.1% | +0.7% ✓ | +0.4% |
+| size | random forest | -0.3% | +0.2% | -0.3% |
+| size | MLP | -0.5% | +0.4% | +0.6% ✓ |
 
-Error removed by adding the news (minus SPY; ✓ = significant after the day-block bootstrap and Holm):
+**What the embeddings add over the news scores alone:**
 
-| design | task | 2020–2023 | 2024–2025 | 2026 |
+| model | direction, 2020–2023 | direction, 2024–2025 | direction, 2026 | large move, 2020–2023 | large move, 2024–2025 | large move, 2026 |
+|---|---|---|---|---|---|---|
+| ridge | +0.0% | -0.0% | -0.0% | +0.7% ✓ | +0.8% ✓ | +2.1% ✓ |
+| elastic net | +0.3% ✓ | -0.0% | -0.1% | +1.0% ✓ | +0.8% ✓ | +2.0% ✓ |
+| LightGBM | -0.1% | -0.0% | -0.1% | -0.6% | +0.0% | +0.8% ✓ |
+| random forest | -0.2% | -0.0% | +0.0% | -0.4% | -0.4% | -0.4% |
+| MLP | -0.3% | -0.5% | -0.1% | -0.6% | +0.0% | +0.5% |
+
+**LightGBM by test year:**
+
+| test | events | price | price + all news |
+|---|---|---|---|
+| 2020 | 4,633 | 0.594 | 0.605 |
+| 2021 | 4,781 | 0.578 | 0.600 |
+| 2022 | 5,355 | 0.568 | 0.582 |
+| 2023 | 5,661 | 0.569 | 0.575 |
+| 2024–2025 | 11,173 | 0.576 | 0.580 |
+| 2026 | 9,935 | 0.538 | 0.537 |
+
+Pre-market trading between the close and 9:00 has already absorbed much of the news, so the gain over
+prices alone is small.
+
+## Study 3: overnight explain
+
+All relevant news since the previous close, with prices up to the close, against the move from the close to
+the open. This is **not a forecast**: news keeps arriving during the move. It measures how much of the
+overnight move the news accounts for (as in Boudoukh et al. 2019).
+
+![](fig_study3_direction.png)
+
+**Direction AUROC** (0.50 = coin flip), prices only → + news scores → + headline embeddings:
+
+| model | 2020–2023 | 2024–2025 | 2026 |
+|---|---|---|---|
+| ridge | 0.534 → 0.621 → 0.622 | 0.538 → 0.597 → 0.600 | 0.537 → 0.546 → 0.543 |
+| elastic net | 0.535 → 0.621 → 0.622 | 0.538 → 0.598 → 0.601 | 0.538 → 0.546 → 0.542 |
+| LightGBM | 0.527 → 0.629 → 0.629 | 0.537 → 0.601 → 0.603 | 0.534 → 0.551 → 0.547 |
+| random forest | 0.530 → 0.624 → 0.627 | 0.538 → 0.601 → 0.603 | 0.528 → 0.543 → 0.540 |
+| MLP | 0.533 → 0.629 → 0.631 | 0.544 → 0.606 → 0.610 | 0.543 → 0.553 → 0.552 |
+
+**Large-move AUROC** (top 10% of training-period moves), same order:
+
+| model | 2020–2023 | 2024–2025 | 2026 |
+|---|---|---|---|
+| ridge | 0.802 → 0.835 → 0.838 | 0.811 → 0.847 → 0.856 | 0.784 → 0.785 → 0.790 |
+| elastic net | 0.806 → 0.838 → 0.846 | 0.811 → 0.847 → 0.856 | 0.783 → 0.786 → 0.790 |
+| LightGBM | 0.815 → 0.844 → 0.848 | 0.828 → 0.863 → 0.865 | 0.795 → 0.810 → 0.801 |
+| random forest | 0.813 → 0.828 → 0.833 | 0.825 → 0.853 → 0.857 | 0.790 → 0.789 → 0.785 |
+| MLP | 0.815 → 0.832 → 0.835 | 0.827 → 0.856 → 0.863 | 0.798 → 0.800 → 0.798 |
+
+**Size of the move**, mean absolute error in percentage points (lower is better), same order:
+
+| model | 2020–2023 | 2024–2025 | 2026 |
+|---|---|---|---|
+| ridge | 0.714 → 0.683 → 0.677 | 0.741 → 0.694 → 0.685 | 0.772 → 0.762 → 0.756 |
+| elastic net | 0.712 → 0.685 → 0.677 | 0.741 → 0.693 → 0.685 | 0.773 → 0.763 → 0.756 |
+| LightGBM | 0.700 → 0.669 → 0.661 | 0.722 → 0.675 → 0.666 | 0.756 → 0.734 → 0.736 |
+| random forest | 0.709 → 0.688 → 0.682 | 0.729 → 0.693 → 0.690 | 0.765 → 0.756 → 0.757 |
+| MLP | 0.695 → 0.670 → 0.667 | 0.712 → 0.679 → 0.669 | 0.757 → 0.744 → 0.750 |
+
+**Error removed by adding the news** (scores + embeddings) to the price model, in % of the price model's
+error (log loss for direction and large moves, absolute error for size; ✓ = real after the day-block
+bootstrap and Holm correction):
+
+| task | model | 2020–2023 | 2024–2025 | 2026 |
 |---|---|---|---|---|
-| Explain: close → open | direction | +4.6% ✓ | +2.8% ✓ | -0.7% |
-| Explain: close → open | large | +7.1% ✓ | +8.4% ✓ | +2.4% |
-| Explain: close → open | size | +5.6% ✓ | +7.8% ✓ | +2.7% ✓ |
-| Forecast: 9:00 → open | direction | +0.5% ✓ | +0.1% | -0.2% |
-| Forecast: 9:00 → open | large | -0.1% | +0.1% | +0.7% |
-| Forecast: 9:00 → open | size | +0.1% | +0.7% ✓ | +0.4% |
-| Intraday: next 60 min | direction | +0.1% | +0.1% | +0.0% |
-| Intraday: next 60 min | large | +0.6% ✓ | +1.1% ✓ | -0.4% |
-| Intraday: next 60 min | size | +0.6% ✓ | +0.7% ✓ | +0.1% |
-| explain (no reaction articles) | direction | +4.2% ✓ | +2.5% ✓ | -0.8% |
-| explain (no reaction articles) | large | +4.9% ✓ | +9.3% ✓ | +1.7% |
-| explain (no reaction articles) | size | +4.8% ✓ | +7.9% ✓ | +2.1% ✓ |
+| direction | ridge | +3.3% ✓ | +2.0% ✓ | -1.1% |
+| direction | elastic net | +3.0% ✓ | +1.9% ✓ | -1.5% |
+| direction | LightGBM | +4.6% ✓ | +2.8% ✓ | -0.7% |
+| direction | random forest | +4.1% ✓ | +2.6% ✓ | -0.1% |
+| direction | MLP | +4.7% ✓ | +3.5% ✓ | -0.4% |
+| large move | ridge | +7.5% ✓ | +10.4% ✓ | +2.1% |
+| large move | elastic net | +7.9% ✓ | +10.4% ✓ | +1.6% |
+| large move | LightGBM | +7.1% ✓ | +8.4% ✓ | +2.4% |
+| large move | random forest | +5.0% ✓ | +8.4% ✓ | +0.7% |
+| large move | MLP | +3.7% ✓ | +7.7% ✓ | +0.3% |
+| size | ridge | +5.2% ✓ | +7.5% ✓ | +2.0% ✓ |
+| size | elastic net | +5.0% ✓ | +7.5% ✓ | +2.2% ✓ |
+| size | LightGBM | +5.6% ✓ | +7.8% ✓ | +2.7% ✓ |
+| size | random forest | +3.8% ✓ | +5.4% ✓ | +1.1% |
+| size | MLP | +4.0% ✓ | +6.0% ✓ | +0.9% |
 
-- With every relevant article, news explains a far larger part of the overnight move than in study 3
-  (direction AUROC about 0.63, against 0.58). This holds without articles that report the move itself,
-  and is strongest when the market is removed with beta × SPY.
-- By 9:00 am pre-market trading has absorbed most of it, so the forecast design gains little.
-- 2026 is weaker: the news feed changed (39% of 2026 articles stamped at exactly :01 or :31 past the hour,
-  against 6% in 2025, and twice as many stock-mornings with news).
+**What the embeddings add over the news scores alone:**
 
-During trading hours the news barely predicts direction; *when* prices react around an article is studied
-separately, as explanation rather than prediction, in Part B (`timing.md`).
+| model | direction, 2020–2023 | direction, 2024–2025 | direction, 2026 | large move, 2020–2023 | large move, 2024–2025 | large move, 2026 |
+|---|---|---|---|---|---|---|
+| ridge | +0.2% ✓ | +0.2% ✓ | -0.2% | +1.1% ✓ | +2.2% ✓ | +1.5% ✓ |
+| elastic net | +0.3% ✓ | +0.2% ✓ | -0.2% | +1.7% ✓ | +2.3% ✓ | +1.8% ✓ |
+| LightGBM | +0.3% ✓ | +0.1% | -0.1% | +0.6% | +0.1% | -1.0% |
+| random forest | +0.4% ✓ | +0.2% ✓ | +0.0% | +0.8% ✓ | +0.8% ✓ | -0.6% |
+| MLP | +0.7% ✓ | +0.5% ✓ | +0.1% | +0.1% | +0.9% | -0.3% |
 
+**LightGBM by test year:**
+
+| test | events | price | price + all news |
+|---|---|---|---|
+| 2020 | 4,633 | 0.528 | 0.643 |
+| 2021 | 4,781 | 0.512 | 0.641 |
+| 2022 | 5,355 | 0.531 | 0.616 |
+| 2023 | 5,661 | 0.527 | 0.618 |
+| 2024–2025 | 11,173 | 0.537 | 0.603 |
+| 2026 | 9,935 | 0.534 | 0.547 |
+
+**Target versions and the check without reaction headlines** (LightGBM, direction AUROC, price → all news):
+
+| target | 2020–2023 | 2024–2025 | 2026 |
+|---|---|---|---|
+| minus SPY | 0.527 → 0.629 | 0.537 → 0.603 | 0.534 → 0.547 |
+| minus beta × SPY | 0.532 → 0.633 | 0.540 → 0.612 | 0.538 → 0.556 |
+| raw move | 0.528 → 0.612 | 0.520 → 0.595 | 0.536 → 0.555 |
+| minus SPY, no reaction headlines | 0.528 → 0.626 | 0.540 → 0.597 | 0.535 → 0.546 |
+
+**With and without an earnings article** (LightGBM, 2020–2023):
+
+| news | events | median move (%) | direction AUROC, price → all news | size error, price → all news |
+|---|---|---|---|---|
+| with an earnings article | 2,744 | 1.26 | 0.507 → 0.649 | 1.590 → 1.491 |
+| without | 17,686 | 0.46 | 0.530 → 0.626 | 0.562 → 0.533 |
 
 ## Part B: when do prices react? (`timing.md`)
 
@@ -399,30 +385,28 @@ other news (checked against SEC filing times). Full analysis: [`timing.md`](timi
 
 ## Conclusion
 
-Financial news clearly moves stock prices. When the market is closed, the effect is large and can be
-measured: reading every relevant article published overnight explains a substantial part of the move to
-the next open, in direction, size and the chance of a large move, in every test period. But the effect is
-quickly priced in. By 9:00 am pre-market trading has absorbed most of it, and during trading hours prices
-react before the news article is even published, because the information reaches the market first through
-other channels. So news is valuable for understanding and for measuring risk (how big a move will be,
-whether a large move is coming), but with a public news feed like Benzinga it does not give a forecast of
-direction that can be traded after costs.
+Financial news clearly moves stock prices. When the market is closed, reading every relevant article
+published overnight explains a substantial part of the move to the next open, in direction, size and the
+chance of a large move, with every model and in every test period. But the effect is quickly priced in. By
+9:00 am pre-market trading has absorbed most of it, and during trading hours prices react before the news
+article is even published, because the information reaches the market first through other channels. So
+news is valuable for understanding and for measuring risk (how big a move will be, whether a large move is
+coming), but with a public news feed like Benzinga it does not give a forecast of direction that can be
+traded after costs.
 
 ## Limits
 
 - **Stocks:** 100 heavily traded US stocks; thinly traded stocks may behave differently.
 - **One news source:** Benzinga via Alpaca. Its delay behind the real event is irregular (Part B); faster
   sources (press-release wires, Dow Jones, Bloomberg) have no free history.
-- **Reused test periods:** the 2024–2025 holdout was used by studies 2, 3 (twice) and 4, and 2026 by
-  studies 3 and 4, so for study 4 they are reruns of periods already seen, not fresh tests.
+- **Reused test periods:** the 2024–2025 holdout and the 2026 test were already used by the earlier design, so
+  here they are reruns of periods already seen, not fresh tests.
 - **2026 news feed:** Benzinga's 2026 feed looks different (39% of articles stamped at exactly :01 or :31
   past the hour against 6% in 2025, twice as many stock-mornings with news), which weakens 2026 results.
 - **Relevance filter:** keyword-based (company names, round-up and filler patterns); checked by hand on
   random samples but not perfect.
 - **Earnings dates** are taken from earnings headlines in the news itself.
-- **Trading results** assume 0.10% cost per leg; real after-hours and pre-market spreads are wider.
-- **Study 1:** the prediction starts at the clock start (the next 5-minute bar, or the next open); news in
-  the last hour of trading has no 60-minute target; summaries exist only from 2020; the neural models use
-  one fixed size each.
+- **No GRU:** the earlier design's GRU read the price bars before each prediction, which these tables do
+  not hold.
 - **Side experiments that did not help** (LLM headline scores, the He 2023 word-count method, a larger
   embedding model, fine-tuned FinBERT) are described in the README; their code is in git history.
