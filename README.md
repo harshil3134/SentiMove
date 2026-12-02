@@ -277,5 +277,4 @@ them apart.
 
 ## Credits
 
-The evaluation approach (block bootstrap, Holm correction, leakage tests) follows the NewsGate course project
-by Vyom Shah, Harshil Patel and Harmit Patel. Not investment advice.
+The evaluation approach (block bootstrap, Holm correction, leakage tests)
