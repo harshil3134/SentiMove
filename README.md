@@ -233,10 +233,17 @@ There are three ways in, from no data at all to a full rebuild:
 | Rerun the three studies and the tuning check | the study data bundle, `sentimove_data.zip` (about 2 GB, provided separately) | about 3 h |
 | Rebuild everything from the raw sources | a free Alpaca account (API key and secret) | about 6–8 h (see Reproduce) |
 
-**Study data bundle.** Download `sentimove_data.zip`, extract it, and put the `final_2026` folder into
-`data/`, so the files sit in `data/final_2026/` (for example `data/final_2026/all_news/overnight.parquet`).
-It holds news and 5-minute bars for the 100 stocks and SPY (2016 to Nov 2026), the relevant-article table
-with its scores, and the overnight and intraday study tables with their FinBERT embeddings. Then:
+**Study data bundle.** `data/` is not in git, so create it in the repository root, then extract
+`sentimove_data.zip` into it. The zip holds one folder, `final_2026`, so the files end up in
+`data/final_2026/` (for example `data/final_2026/all_news/overnight.parquet`):
+
+```bash
+mkdir -p data
+unzip sentimove_data.zip -d data/
+```
+
+The bundle holds news and 5-minute bars for the 100 stocks and SPY (2016 to Nov 2026), the relevant-article
+table with its scores, and the overnight and intraday study tables with their FinBERT embeddings. Then:
 
 ```bash
 python run_studies.py       # walk-forward 2020-2023; the holdout and 2026 are skipped (DONE markers)
