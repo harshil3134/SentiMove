@@ -12,7 +12,7 @@ exactly does the price react?**
   can be traded after costs.
 
 Data: Benzinga news with exact publication times and 5-minute prices from Alpaca, for the 100 most heavily
-traded US stocks plus SPY, January 2016 to November 2026.
+traded US stocks plus SPY, January 2016 to November 2026. Refer here - https://drive.google.com/file/d/1bVtf0HOjdTLIyViuB3kegNeKwfcgqQcm/view}
 
 **See the results:** the report has two parts. [`outputs/report/report.md`](outputs/report/report.md) holds
 the three prediction studies, with data and preprocessing, key findings, conclusion and limits.
